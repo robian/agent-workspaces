@@ -6,12 +6,19 @@ mv /etc/mise/config.toml.new /etc/mise/config.toml
 
 # Install as agent from home, outside project-specific mise configurations.
 runuser -l agent -c 'set -e
-mise install
-codex --version
-gh --version
+mise install --quiet
+codex --version >/dev/null
+gh --version >/dev/null
 nvim --headless +quit'
 
-ssh-keygen -A
+host_key=/etc/ssh/ssh_host_ed25519_key
+generated=false
+if [ ! -f "$host_key" ]; then
+  generated=true
+fi
+ssh-keygen -A >/dev/null
 systemctl start ssh
 systemctl is-active --quiet ssh
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+if [ "$generated" = true ]; then
+  ssh-keygen -lf "$host_key.pub"
+fi

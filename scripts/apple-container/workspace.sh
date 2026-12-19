@@ -57,7 +57,7 @@ wait_ready() {
   # exec can work before PID 1 has opened its system bus.
   if ! container exec "$name" timeout 60 sh -ec '
     until [ -S /run/systemd/private ]; do sleep 0.2; done
-    if ! systemctl is-system-running --wait; then
+    if ! systemctl is-system-running --wait --quiet; then
       systemctl --failed --no-pager
       exit 1
     fi
@@ -70,19 +70,24 @@ wait_ready() {
 }
 
 start_workspace() {
-  local config
-  config="$(dirname "$0")/../../images/apple-container/mise.toml"
-  container start "$name"
+  local dir config setup
+  dir=$(dirname "$0")
+  config="$dir/../../images/apple-container/mise.toml"
+  setup=$(cat "$dir/start-tools.sh")
+  echo "Starting $name..."
+  container start "$name" >/dev/null
   wait_ready
-  if container exec "$name" test -x /usr/local/bin/start-tools; then
-    if ! container exec -i "$name" /usr/local/bin/start-tools < "$config"; then
+  if container exec "$name" test -x /usr/local/bin/mise; then
+    echo "Synchronising tools..."
+    # Send the current startup script as an argument and the config over stdin.
+    if ! container exec -i "$name" sh -ec "$setup" < "$config"; then
       container stop --time 60 "$name"
       die "Tool setup or SSH failed. Fix the error and retry start."
     fi
   else
     echo "Legacy workspace. Skipping mise and SSH." >&2
   fi
-  echo "Ready. Open a shell with: container exec -it $name runuser -l agent"
+  echo "Ready."
 }
 
 case "${1:-}" in

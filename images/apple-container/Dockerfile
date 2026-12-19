@@ -32,7 +32,6 @@ RUN chmod 644 /etc/apt/keyrings/docker.asc \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=tools /export/ /
 COPY ssh.conf /etc/ssh/sshd_config.d/workspace.conf
-COPY --chmod=755 start-tools.sh /usr/local/bin/start-tools
 # Start SSH after tool installation. Bash reads .bashrc for SSH commands.
 RUN ln -s ../g/ghostty /usr/share/terminfo/x/xterm-ghostty \
     && useradd --create-home --shell /bin/bash --groups docker agent \

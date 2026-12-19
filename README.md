@@ -28,10 +28,12 @@ hyphens. The container name is `agent-workspaces-<project>`.
 `start` waits up to 60 seconds for systemd, Docker access as `agent` and
 the Tailscale service. It then copies `images/apple-container/mise.toml` to
 `/etc/mise/config.toml`, installs missing tools as `agent` and starts SSH.
+The Mac sends `scripts/apple-container/start-tools.sh` on each cold start,
+so changes to that script take effect without an image rebuild.
 The first start needs internet access. Starting an already running workspace
 does nothing. Older images without mise keep their original tools.
 
-To update Codex, GitHub CLI or Neovim, edit the version in that file and
+To update Codex, GitHub CLI or Neovim, edit the version in `mise.toml` and
 use `workspace.sh stop demo` followed by `workspace.sh start demo`.
 Use the script for startup so tool installation and SSH setup run.
 Stop/start preserves the writable filesystem, including credentials.
@@ -55,8 +57,10 @@ container exec -i agent-workspaces-demo runuser -u agent -- sh -ec '
 ```
 
 Set `WORKSPACE_IP` to the IP shown by `list` without the CIDR suffix. Compare the
-ED25519 fingerprint with the one printed by `start`. Use the same SSH
-host in Codex Desktop with agent forwarding disabled.
+ED25519 fingerprint with the one printed by `start` when it generates the key.
+To check it later, run
+`container exec agent-workspaces-demo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+Use the same SSH host in Codex Desktop with agent forwarding disabled.
 
 ```bash
 ssh -a -o IdentitiesOnly=yes -i .local/keys/agent agent@"$WORKSPACE_IP"
