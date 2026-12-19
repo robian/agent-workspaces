@@ -1,10 +1,60 @@
 # Agent workspaces
 
-Build a reusable NixOS development VM on Apple Silicon. The Mac runs Tart or, for experimental template builds, UTM.
-The official NixOS live installer builds and installs the system inside a new VM.
-No Nix installation on macOS is required.
+Build a reusable ARM64 development VM for Apple Silicon. Choose Debian slim
+or NixOS. Both use the same Tart workspace commands and first-boot seed.
+UTM template support is experimental.
 
-## Build a stopped Tart template
+## Build a Debian slim disk
+
+Run this from the checkout on a Docker Buildx host that supports
+`linux/arm64`. A native ARM64 Linux VM works. The build needs no installer
+ISO, interactive login, privileged container or host disk mounts.
+
+```bash
+./scripts/debian/build.sh
+```
+
+The Dockerfile installs a Debian 13 kernel, systemd, OpenSSH, Docker with
+Compose and Buildx, Git, GitHub CLI, Codex and Tailscale. Sign in to services
+on each workspace after provisioning. The base image and downloaded tools
+are pinned. Debian packages follow the trixie repositories on fresh builds,
+so rebuilding later can change the kernel and system packages.
+
+The disk stage uses `systemd-repart` offline to create a sparse 40 GiB GPT
+disk with an EFI system partition and an ext4 root. It exports a sparse tar
+archive, which the script extracts to `.local/debian-arm64.raw`. Pass a new
+output path to keep multiple builds. Existing files are never overwritten.
+Use `du -h` to see allocated storage.
+
+If building remotely, transfer the disk to a new path on the Mac. Replace
+`builder` and the checkout path as needed. Sparse tar skips empty regions
+both in transit and on extraction.
+
+```bash
+mkdir -p .local
+ssh builder 'cd agent-workspaces/.local && tar -Scf - debian-arm64.raw' | tar -xSf - -C .local
+```
+
+Import the unbooted disk into **one** of the Mac hypervisors.
+
+```bash
+./scripts/debian/import.sh tart .local/debian-arm64.raw
+# Or for UTM with shared networking and a second, bridged adapter
+./scripts/debian/import.sh utm .local/debian-arm64.raw --bridge en0
+```
+
+Leave the template stopped. For Tart, use its printed name as `--base`
+in [Manage Tart project VMs](#manage-tart-project-vms). For UTM, clone
+the template manually and attach a Joliet ISO labelled `AGENTSEED` to
+the clone for its first boot. Include `hostname` (one line), `agent.pub`
+and `root.pub` (distinct Ed25519 public keys, without comments, each with
+a trailing newline). Remove the ISO after automatic shutdown. Verify both
+SSH logins on the next boot. UTM has no host-side provisioning check.
+
+## Build a stopped NixOS Tart template
+
+The official NixOS live installer builds and installs the system inside a
+new VM. No Nix installation on macOS is required.
 
 Install Tart and download the [NixOS minimal ARM64 ISO](https://nixos.org/download/).
 Use a trusted local network for the installer. The script accepts the temporary
@@ -33,7 +83,7 @@ temporary VM name for inspection or deletion.
 first boot to initialize its identity. The installer password belongs only to
 the live environment.
 
-## Build a stopped UTM template (experimental)
+## Build a stopped NixOS UTM template (experimental)
 
 Use UTM 5.0.9 on Apple Silicon. Open UTM once and allow the terminal to
 control it when macOS asks. The script finds `utmctl` on PATH or in
@@ -74,8 +124,9 @@ the build and paths to two distinct Ed25519 public keys.
 ```
 
 `list` discovers local templates and projects by name. Other VMs are ignored.
-Use the full template name for `--base`. Both `--name` and `--base` require
-`AGENT-WORKSPACES-TEMPLATE-nixos-arm64-` followed by a letter or digit, then letters, digits, dots,
+Use the full template name for `--base`. Tart accepts
+`AGENT-WORKSPACES-TEMPLATE-nixos-arm64-` or
+`AGENT-WORKSPACES-TEMPLATE-debian-arm64-` followed by a letter or digit, then letters, digits, dots,
 underscores or hyphens. Only clone a stopped, unbooted template.
 
 The short project name becomes the guest hostname. For example, `demo`
@@ -122,6 +173,8 @@ credentials and SSH private keys off the image.
 
 | Path | Responsibility |
 | --- | --- |
+| `images/debian/` | Debian Dockerfile, guest files, disk assembly and partition definitions |
+| `scripts/debian/` | Build a raw disk and import it into Tart or UTM |
 | `flake.nix`, `flake.lock` | Compose the system and pin stable Nixpkgs, unstable tools and Disko |
 | `scripts/tart/build.sh` | Mac-side Tart lifecycle and installer connection |
 | `scripts/tart/workspace.sh` | Mac-side project VM lifecycle, seed generation and port checks |

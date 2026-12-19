@@ -1,6 +1,7 @@
 # Local SSH keys, seed files and per-machine state
 .local/
 *.iso
+*.raw
 
 # Nix build outputs
 /result

@@ -1,8 +1,16 @@
 -- Keep user-supplied paths and names out of the AppleScript source.
 on run argv
-    set {phase, vmName, finalName, isoPath, bridgeName} to argv
+    set {phase, vmName, finalName, mediaPath, bridgeName} to argv
     tell application "UTM"
         if finalName is in (get name of every virtual machine) then error "Template already exists: " & finalName
+        if phase is "import" then
+            set diskFile to (POSIX file mediaPath) as alias
+            set cfg to {name:finalName, os:linux, memory:8192, ¬
+                drives:{{removable:false, source:diskFile}}, ¬
+                network interfaces:{{mode:shared}, {mode:bridged, host interface:bridgeName}}}
+            set builder to make new virtual machine with properties {backend:apple, configuration:cfg}
+            return id of builder
+        end if
         if phase is "create" then
             if vmName is in (get name of every virtual machine) then error "Builder already exists"
             set cfg to {name:vmName, os:linux, memory:8192, ¬
@@ -20,7 +28,7 @@ on run argv
             set plistPath to (POSIX path of (get file of builder)) & "/config.plist"
             do shell script "/usr/bin/plutil -replace Virtualization.Keyboard -string Generic " & quoted form of plistPath
             reload configuration builder
-            set isoFile to (POSIX file isoPath) as alias
+            set isoFile to (POSIX file mediaPath) as alias
             set diskID to id of item 1 of drives of (get configuration of builder)
             update configuration builder with {drives:{{id:diskID}, {removable:true, source:isoFile}}}
             set diskList to drives of (get configuration of builder)
