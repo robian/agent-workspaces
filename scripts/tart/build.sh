@@ -70,8 +70,12 @@ tart set "$builder" --memory 8192
 tart run --disk "$iso:ro" "$builder" </dev/null &
 pid=$!
 
-echo 'In the Tart window, wait for the nixos prompt and run passwd.'
-read -r -p 'After setting a temporary password, press Enter here: ' _
+echo 'In the Tart window, run passwd as nixos and set a temporary password.'
+echo 'Back on the Mac, wait for the SSH password prompt before entering it again.'
+# Suppress echo in case someone types the password at the pause.
+read -rs -p 'Press Enter only to start SSH. ' pause_input
+unset pause_input
+printf '\n'
 kill -0 "$pid" 2>/dev/null || die 'The installer VM exited.'
 ip=$(tart ip --wait 60 "$builder")
 [[ -n "$ip" ]] || die "No IP address for $builder"
