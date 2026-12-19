@@ -73,7 +73,7 @@ pid=$!
 echo 'In the Tart window, run passwd as nixos and set a temporary password.'
 echo 'Back on the Mac, wait for the SSH password prompt before entering it again.'
 # Suppress echo in case someone types the password at the pause.
-read -rs -p 'Press Enter only to start SSH. ' pause_input
+read -rs -p 'Do not type your password here. Just press Enter to start SSH.' pause_input
 unset pause_input
 printf '\n'
 kill -0 "$pid" 2>/dev/null || die 'The installer VM exited.'
