@@ -3,12 +3,13 @@
 ## Apple Container on Debian slim
 
 On Apple Silicon with macOS 26, install Apple Container (target version
-1.8.0) and `jq`. Run these commands from the repository root.
+1.8.0) and `jq`. Run these commands from the repository root. Substitute
+your public key path or omit `--agent-key` for console access only.
 
 ```bash
 container system start
 ./scripts/apple-container/workspace.sh build
-./scripts/apple-container/workspace.sh create demo
+./scripts/apple-container/workspace.sh create demo --agent-key .local/keys/agent.pub
 ./scripts/apple-container/workspace.sh start demo
 ./scripts/apple-container/workspace.sh list
 ```
@@ -47,17 +48,11 @@ and `container exec agent-workspaces-demo journalctl -b --no-pager`.
 
 ### Connect and authenticate
 
-SSH accepts public keys for `agent` only. Install a dedicated public key once
-from the Mac. Substitute your own public key path if needed.
-
-```bash
-container exec -i agent-workspaces-demo runuser -u agent -- sh -ec '
-  umask 077
-  mkdir -p ~/.ssh
-  cat >> ~/.ssh/authorized_keys
-' < .local/keys/agent.pub
-./scripts/apple-container/workspace.sh list
-```
+SSH accepts public keys for `agent` only. The optional `--agent-key` flag
+stores a single OpenSSH public key without its comment in the container
+environment. The private key stays on the Mac. The first start installs the
+public key before generating SSH host keys. Normal restarts preserve edits
+to `authorized_keys`.
 
 Set `WORKSPACE_IP` to the IP shown by `list`. Compare the
 ED25519 fingerprint with the one printed by `start` when it generates the key.

@@ -14,6 +14,13 @@ nvim --headless +quit'
 host_key=/etc/ssh/ssh_host_ed25519_key
 generated=false
 if [ ! -f "$host_key" ]; then
+  if [ -n "${WORKSPACE_AGENT_PUBLIC_KEY:-}" ]; then
+    printf '%s\n' "$WORKSPACE_AGENT_PUBLIC_KEY" | runuser -u agent -- sh -ec '
+      umask 077
+      mkdir -p ~/.ssh
+      cat > ~/.ssh/authorized_keys
+    '
+  fi
   generated=true
 fi
 ssh-keygen -A >/dev/null

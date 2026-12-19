@@ -11,7 +11,8 @@ usage() {
 Usage: workspace.sh COMMAND
 
   build                                     Build the local Debian ARM64 image.
-  create PROJECT [--cpus N] [--memory NG]   Create a stopped workspace (4 CPUs, 8G).
+  create PROJECT [--agent-key PATH] [--cpus N] [--memory NG]
+  Create a stopped workspace (4 CPUs, 8G). Supply one OpenSSH public key for agent.
   start PROJECT                             Boot a stopped workspace, sync mise tools and start SSH.
   stop PROJECT                              Request shutdown with a 60-second grace period.
   list                                      Show all workspaces and compare their image digests.
@@ -54,9 +55,10 @@ state() {
 }
 
 create_workspace() {
-  local cpus=4 memory=8G
+  local cpus=4 memory=8G key_file="" public_key
   while (( $# )); do
     case "$1" in
+      --agent-key) key_file=${2:?Supply a public key path}; shift 2 ;;
       --cpus) cpus=${2:?Supply a CPU count}; shift 2 ;;
       --memory) memory=${2:?Supply memory in GiB, e.g. 8G}; shift 2 ;;
       *) die "Unknown option: $1" ;;
@@ -64,11 +66,21 @@ create_workspace() {
   done
   [[ "$cpus" =~ ^[1-9][0-9]*$ ]] || die 'Supply a positive CPU count.'
   [[ "$memory" =~ ^[1-9][0-9]*G$ ]] || die 'Supply memory in whole GiB, e.g. 8G.'
+  if [[ -n "$key_file" ]]; then
+    [[ -f "$key_file" && -r "$key_file" ]] || die "Cannot read public key: $key_file"
+    # Strip the comment and reject private keys, options and multiple keys.
+    public_key=$(awk 'NF { print $1, $2 }' < "$key_file")
+    [[ "$public_key" != *$'\n'* && "$public_key" =~ ^(ssh-|ecdsa-|sk-) ]] ||
+      die 'Expected one OpenSSH public key.'
+    ssh-keygen -lf - <<< "$public_key" >/dev/null 2>&1 ||
+      die 'Expected one OpenSSH public key.'
+    set -- --env "WORKSPACE_AGENT_PUBLIC_KEY=$public_key"
+  fi
   container image inspect "$image" >/dev/null || die 'Build the local image first.'
 
   # Docker needs writable kernel paths inside the guest. Keep the Mac home
   # directory, SSH agent and host sockets out of this VM.
-  container create --name "$name" --label "$label" \
+  container create --name "$name" --label "$label" "$@" \
     --cpus "$cpus" --memory "$memory" \
     --cap-add ALL --masked-path NONE --read-only-path NONE --tmpfs /run \
     "$image"
