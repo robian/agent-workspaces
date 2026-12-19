@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Mac host, compatible with Bash 3.2.
 set -euo pipefail
+source "$(dirname "$0")/names.sh"
 umask 077
 
 usage() {
@@ -19,12 +20,11 @@ HELP
 }
 die() { echo "Error: $*" >&2; exit 1; }
 
-prefix=agent-project-
 select_project() {
   project=$1
-  [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] ||
+  vm=$project_prefix$project
+  [[ "$vm" =~ $project_pattern ]] ||
     die 'Use a lowercase project name starting with a letter or digit.'
-  vm=$prefix$project
   keys=${WORKSPACE_KEY_DIR:-"$HOME/.ssh/agent-workspaces/$project"}
 }
 
@@ -43,14 +43,20 @@ login() {
     -o "BatchMode=$batch" -i "$keys/$user" "$user@$ip" "$@"
 }
 
-list_projects() {
+list_workspaces() {
   local rows name state status
   rows=$(tart list --source local --format json |
-    jq -r '.[] | select(.Name | test("^agent-project-[a-z0-9][a-z0-9_-]*$")) | [.Name,.State] | @tsv')
-  printf '%-24s %-12s %-16s %s\n' PROJECT STATE IP SSH
-  [[ -n "$rows" ]] || return 0
-  while read -r name state; do
-    select_project "${name#$prefix}"
+    jq -r '.[] | [.Name,.State] | @tsv')
+  printf 'TEMPLATES\n%-32s %s\n' NAME STATE
+  while IFS=$'\t' read -r name state; do
+    [[ "$name" =~ $template_pattern ]] || continue
+    printf '%-32s %s\n' "$name" "$state"
+  done <<< "$rows"
+
+  printf '\nPROJECTS\n%-24s %-12s %-16s %s\n' NAME STATE IP SSH
+  while IFS=$'\t' read -r name state; do
+    [[ "$name" =~ $project_pattern ]] || continue
+    select_project "${name#$project_prefix}"
     ip=-
     status=-
     if [[ "$state" == running ]]; then
@@ -124,7 +130,7 @@ for tool in tart jq; do command -v "$tool" >/dev/null || die "Missing command: $
 shift
 if [[ "$action" == list ]]; then
   [[ $# == 0 ]] || die 'list takes no arguments'
-  list_projects
+  list_workspaces
   exit 0
 fi
 select_project "${1:?Supply a project name}"
@@ -141,8 +147,8 @@ case "$action" in
         *) die "Unknown argument: $1" ;;
       esac
     done
-    [[ "$base" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && "$base" != "$prefix"* ]] ||
-      die 'Supply --base with a local template name.'
+    [[ "$base" =~ $template_pattern ]] ||
+      die "Supply --base with a template name like ${template_prefix}v2."
     [[ $(vm_state "$base") == stopped ]] || die "Expected a stopped template: $base"
     if tart get "$vm" >/dev/null 2>&1; then die "$vm already exists"; fi
     seed=yes

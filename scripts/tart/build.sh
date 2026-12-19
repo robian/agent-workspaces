@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Host side. Compatible with macOS Bash 3.2.
 set -euo pipefail
+source "$(dirname "$0")/names.sh"
 
 usage() {
   cat <<'HELP'
@@ -15,7 +16,7 @@ HELP
 die() { echo "Error: $*" >&2; exit 1; }
 
 iso=${NIXOS_ISO:-}
-name=agent-base-$(date -u +%Y%m%dT%H%M%SZ)
+name=${template_prefix}$(date -u +%Y%m%dT%H%M%SZ)
 while (( $# )); do
   case "$1" in
     --iso)  iso=${2:?--iso requires a path}; shift 2 ;;
@@ -29,7 +30,7 @@ done
 [[ "$iso" = /* ]] || iso="$PWD/$iso"
 [[ -f "$iso" && -r "$iso" && -s "$iso" ]] || die "Cannot read ISO: $iso"
 [[ "$iso" != *:* ]] || die "Tart disk paths cannot contain a colon."
-[[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || die "Invalid VM name: $name"
+[[ "$name" =~ $template_pattern ]] || die "Expected a template name like ${template_prefix}v2"
 for tool in tart ssh tar; do
   command -v "$tool" >/dev/null || die "Missing command: $tool"
 done

@@ -46,8 +46,16 @@ by the build. For a trial with new passphrase-free Ed25519 keys, run
 ./scripts/tart/workspace.sh start demo
 ```
 
-The project name determines the local Tart name (`agent-project-demo`).
-`list` discovers these VMs from Tart. For running VMs, `ready` means the
+`list` discovers local templates and projects by name. Other VMs are ignored.
+Use the full template name for `--base`. Both `--name` and `--base` require
+`agent-base-` followed by a letter or digit, then letters, digits, dots,
+underscores or hyphens. Only clone a stopped, unbooted template.
+
+Use the short project name (`demo`) for project commands. It must start with
+a lowercase letter or digit and may also contain hyphens and underscores.
+The script adds `agent-project-` to form the Tart name (`agent-project-demo`).
+
+For running projects, `ready` means the
 agent SSH login succeeded without prompting. A locked key can show as
 `unverified` even when the VM is healthy. Use `ssh demo` to log in interactively.
 
@@ -83,6 +91,7 @@ credentials and SSH private keys off the image.
 | `flake.nix`, `flake.lock` | Compose the system and pin stable Nixpkgs, unstable tools and Disko |
 | `scripts/tart/build.sh` | Mac-side Tart lifecycle and installer connection |
 | `scripts/tart/workspace.sh` | Mac-side project VM lifecycle, seed generation and SSH |
+| `scripts/tart/names.sh` | Shared template and project naming conventions |
 | `scripts/tart/install.sh` | Live installer build, disk checks and installation |
 | `vm/configuration.nix` | Shared users, SSH policy, Docker, Tailscale and development tools |
 | `vm/provisioning/ssh-keys.nix` | SSH key provisioning service and authorized key locations |
