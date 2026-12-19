@@ -59,7 +59,7 @@ trap 'exit 143' TERM HUP
 
 # Snapshot working files before boot. Never send .local, .git, or the ISO.
 COPYFILE_DISABLE=1 tar --no-xattrs -cf "$work/source.tar" \
-  flake.nix flake.lock vm/*.nix vm/tart/*.nix scripts/tart/install.sh
+  flake.nix flake.lock vm/*.nix vm/first-boot.sh vm/tart/*.nix scripts/tart/install.sh
 
 echo "Creating temporary VM $builder"
 tart create --linux --disk-size 40 "$builder"
