@@ -1,0 +1,10 @@
+# Local SSH keys, seed files and per-machine state
+.local/
+*.iso
+
+# Nix build outputs
+/result
+/result-*
+
+# macOS
+.DS_Store
