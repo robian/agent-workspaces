@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Apple Silicon, macOS Bash 3.2.
+set -euo pipefail
+
+image=local/agent-workspaces:debian
+prefix=agent-workspaces-
+label=agent-workspaces.managed=true
+
+usage() {
+  cat <<'HELP'
+Usage: workspace.sh COMMAND
+
+  build                                     Build the local Debian ARM64 image.
+  create PROJECT [--cpus N] [--memory NG]   Create a stopped workspace (4 CPUs, 8G).
+  start PROJECT                             Boot and wait for systemd, Docker and Tailscale.
+  stop PROJECT                              Request shutdown with a 60-second grace period.
+  list                                      Show managed workspaces, including stopped ones.
+
+Use a lowercase project name with letters, digits and internal hyphens.
+Authentication is manual. A running Tailscale daemon may still need login.
+HELP
+}
+
+die() { echo "Error: $*" >&2; exit 1; }
+
+workspaces() {
+  container list --all --label "$label" --format json
+}
+
+state() {
+  workspaces | jq -r --arg name "$name" '.[] | select(.id == $name) | .status.state'
+}
+
+create_workspace() {
+  local cpus=4 memory=8G
+  while (( $# )); do
+    case "$1" in
+      --cpus) cpus=${2:?Supply a CPU count}; shift 2 ;;
+      --memory) memory=${2:?Supply memory in GiB, e.g. 8G}; shift 2 ;;
+      *) die "Unknown option: $1" ;;
+    esac
+  done
+  [[ "$cpus" =~ ^[1-9][0-9]*$ ]] || die 'Supply a positive CPU count.'
+  [[ "$memory" =~ ^[1-9][0-9]*G$ ]] || die 'Supply memory in whole GiB, e.g. 8G.'
+  container image inspect "$image" >/dev/null || die 'Build the local image first.'
+
+  # Docker needs writable kernel paths inside the guest. Keep the Mac home
+  # directory, SSH agent and host sockets out of this VM.
+  container create --name "$name" --label "$label" \
+    --cpus "$cpus" --memory "$memory" \
+    --cap-add ALL --masked-path NONE --read-only-path NONE --tmpfs /run \
+    "$image"
+  echo "Created $name (stopped). Start it with: $0 start $project"
+}
+
+wait_ready() {
+  # exec can work before PID 1 has opened its system bus.
+  if ! container exec "$name" timeout 60 sh -ec '
+    until [ -S /run/systemd/private ]; do sleep 0.2; done
+    if ! systemctl is-system-running --wait; then
+      systemctl --failed --no-pager
+      exit 1
+    fi
+    systemctl is-active --quiet tailscaled
+    systemctl is-active --quiet docker
+    runuser -u agent -- docker info >/dev/null
+  '; then
+    die "Workspace not ready. Inspect with: container logs $name"
+  fi
+  echo "Ready. Open a shell with: container exec -it $name runuser -l agent"
+}
+
+case "${1:-}" in
+  -h|--help|help|'') usage; exit 0 ;;
+  build|create|start|stop|list) action=$1; shift ;;
+  *) usage >&2; exit 1 ;;
+esac
+command -v container >/dev/null || die 'Install Apple Container and run container system start.'
+case "$action" in
+  build)
+    (( $# == 0 )) || die 'build takes no arguments.'
+    cd "$(dirname "$0")/../../images/apple-container"
+    exec container build --tag "$image" .
+    ;;
+  list)
+    (( $# == 0 )) || die 'list takes no arguments.'
+    exec container list --all --label "$label"
+    ;;
+esac
+
+project=${1:-}
+name=$prefix$project
+[[ "$project" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ && ${#name} -le 63 ]] ||
+  die 'Use 1–46 lowercase letters, digits or internal hyphens for PROJECT.'
+shift
+if [[ "$action" == create ]]; then
+  create_workspace "$@"
+  exit 0
+fi
+(( $# == 0 )) || die "$action takes only a project name."
+command -v jq >/dev/null || die 'Install jq to inspect workspace state.'
+current=$(state)
+case "$action:$current" in
+  start:stopped) container start "$name"; wait_ready ;;
+  start:running) wait_ready ;;
+  stop:running) container stop --time 60 "$name" ;;
+  stop:stopped) echo "$name is already stopped." ;;
+  *:) die "No managed workspace named $project. See $0 list." ;;
+  *) die "Cannot $action $project while its state is $current." ;;
+esac

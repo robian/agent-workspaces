@@ -1,60 +1,91 @@
 # Agent workspaces
 
-Build a reusable ARM64 development VM for Apple Silicon. Choose Debian slim
-or NixOS. Both use the same Tart workspace commands and first-boot seed.
-UTM template support is experimental.
+## Apple Container on Debian slim
 
-## Build a Debian slim disk
-
-Run this from the checkout on a Docker Buildx host that supports
-`linux/arm64`. A native ARM64 Linux VM works. The build needs no installer
-ISO, interactive login, privileged container or host disk mounts.
+On Apple Silicon with macOS 26, install Apple Container (target version
+1.8.0) and `jq`. Run these commands from the repository root.
 
 ```bash
-./scripts/debian/build.sh
+container system start
+./scripts/apple-container/workspace.sh build
+./scripts/apple-container/workspace.sh create demo
+./scripts/apple-container/workspace.sh start demo
+./scripts/apple-container/workspace.sh list
 ```
 
-The Dockerfile installs a Debian 13 kernel, systemd, OpenSSH, Docker with
-Compose and Buildx, Git, GitHub CLI, Codex and Tailscale. Sign in to services
-on each workspace after provisioning. The base image and downloaded tools
-are pinned. Debian packages follow the trixie repositories on fresh builds,
-so rebuilding later can change the kernel and system packages.
+`build` uses only `images/apple-container/` and tags the local ARM64 image
+`local/agent-workspaces:debian`. The Dockerfile pins the Debian 13 slim base,
+Docker packages, Codex, GitHub CLI and Tailscale. Other Debian packages
+follow trixie updates. Rebuilding the image leaves existing workspaces alone.
+To test a change, build again and create a second workspace under a new name.
 
-The disk stage uses `systemd-repart` offline to create a sparse 40 GiB GPT
-disk with an EFI system partition and an ext4 root. It exports a sparse tar
-archive, which the script extracts to `.local/debian-arm64.raw`. Pass a new
-output path to keep multiple builds. Existing files are never overwritten.
-Use `du -h` to see allocated storage.
+`create` leaves the workspace stopped. It defaults to 4 CPUs and 8 GiB.
+Override them at creation with `create demo --cpus 2 --memory 4G`.
+Use a project name of up to 46 lowercase letters, digits and internal
+hyphens. The container name is `agent-workspaces-<project>`.
+`list` shows containers labelled by this script.
 
-If building remotely, transfer the disk to a new path on the Mac. Replace
-`builder` and the checkout path as needed. Sparse tar skips empty regions
-both in transit and on extraction.
+`start` waits up to 60 seconds for systemd, Docker access as `agent` and
+the Tailscale service. A fresh workspace is ready before authentication.
+For diagnostics, run `container exec agent-workspaces-demo systemctl --failed`
+and `container exec agent-workspaces-demo journalctl -b --no-pager`.
+
+### Connect and authenticate
+
+Open the development shell from the Mac. The login shell initializes the
+agent's home directory and supplementary Docker group.
 
 ```bash
-mkdir -p .local
-ssh builder 'cd agent-workspaces/.local && tar -Scf - debian-arm64.raw' | tar -xSf - -C .local
+container exec -it agent-workspaces-demo runuser -l agent
 ```
 
-Import the unbooted disk into **one** of the Mac hypervisors.
+Inside the workspace, verify Docker and sign in when needed. For GitHub,
+paste a fine-grained machine account token scoped to this project and choose
+HTTPS for Git. Keep credentials out of the image.
 
 ```bash
-./scripts/debian/import.sh tart .local/debian-arm64.raw
-# Or for UTM with shared networking and a second, bridged adapter
-./scripts/debian/import.sh utm .local/debian-arm64.raw --bridge en0
+docker compose version
+docker run --rm hello-world
+gh auth login --hostname github.com --git-protocol https
+codex login --device-auth
+codex remote-control start
 ```
 
-Leave the template stopped. For Tart, use its printed name as `--base`
-in [Manage Tart project VMs](#manage-tart-project-vms). For UTM, clone
-the template manually and attach a Joliet ISO labelled `AGENTSEED` to
-the clone for its first boot. Include `hostname` (one line), `agent.pub`
-and `root.pub` (distinct Ed25519 public keys, without comments, each with
-a trailing newline). Remove the ISO after automatic shutdown. Verify both
-SSH logins on the next boot. UTM has no host-side provisioning check.
+Docker and Tailscale start through systemd. Codex remote control is opt-in.
+Start it again as `agent` after a workspace restart if needed.
 
-## Build a stopped NixOS Tart template
+For Tailscale previews, run the following from the Mac once per workspace.
+Choose a unique tailnet hostname. The operator setting lets `agent` manage
+Tailscale Serve.
 
-The official NixOS live installer builds and installs the system inside a
-new VM. No Nix installation on macOS is required.
+```bash
+container exec -it agent-workspaces-demo tailscale up --hostname=demo --operator=agent
+```
+
+The Mac may reach local previews through a DERP relay on shared networking.
+No Mac home directory, SSH agent or host Docker socket is shared. The
+workspace uses elevated Linux capabilities for systemd and nested Docker.
+Treat access to the Docker group as root access inside the workspace.
+
+### Stop and resume
+
+```bash
+./scripts/apple-container/workspace.sh stop demo
+./scripts/apple-container/workspace.sh start demo
+```
+
+Apple Container gives systemd 60 seconds to shut down before forcing a stop.
+Files under `/home/agent` and Docker data persist across stop/start. Restart
+Compose projects as needed. Keep durable files outside `/tmp` and `/run`.
+Deleting the container can discard local work, credentials and databases.
+
+## NixOS on Tart and UTM
+
+Build a reusable NixOS development VM on Apple Silicon. The Mac runs Tart or, for experimental template builds, UTM.
+The official NixOS live installer builds and installs the system inside a new VM.
+No Nix installation on macOS is required.
+
+## Build a stopped Tart template
 
 Install Tart and download the [NixOS minimal ARM64 ISO](https://nixos.org/download/).
 Use a trusted local network for the installer. The script accepts the temporary
@@ -83,7 +114,7 @@ temporary VM name for inspection or deletion.
 first boot to initialize its identity. The installer password belongs only to
 the live environment.
 
-## Build a stopped NixOS UTM template (experimental)
+## Build a stopped UTM template (experimental)
 
 Use UTM 5.0.9 on Apple Silicon. Open UTM once and allow the terminal to
 control it when macOS asks. The script finds `utmctl` on PATH or in
@@ -124,9 +155,8 @@ the build and paths to two distinct Ed25519 public keys.
 ```
 
 `list` discovers local templates and projects by name. Other VMs are ignored.
-Use the full template name for `--base`. Tart accepts
-`AGENT-WORKSPACES-TEMPLATE-nixos-arm64-` or
-`AGENT-WORKSPACES-TEMPLATE-debian-arm64-` followed by a letter or digit, then letters, digits, dots,
+Use the full template name for `--base`. Both `--name` and `--base` require
+`AGENT-WORKSPACES-TEMPLATE-nixos-arm64-` followed by a letter or digit, then letters, digits, dots,
 underscores or hyphens. Only clone a stopped, unbooted template.
 
 The short project name becomes the guest hostname. For example, `demo`
@@ -173,8 +203,6 @@ credentials and SSH private keys off the image.
 
 | Path | Responsibility |
 | --- | --- |
-| `images/debian/` | Debian Dockerfile, guest files, disk assembly and partition definitions |
-| `scripts/debian/` | Build a raw disk and import it into Tart or UTM |
 | `flake.nix`, `flake.lock` | Compose the system and pin stable Nixpkgs, unstable tools and Disko |
 | `scripts/tart/build.sh` | Mac-side Tart lifecycle and installer connection |
 | `scripts/tart/workspace.sh` | Mac-side project VM lifecycle, seed generation and port checks |

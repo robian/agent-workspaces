@@ -72,14 +72,14 @@ list_workspaces() {
     jq -r '.[] | [.Name,.State] | @tsv')
   printf 'TEMPLATES\n%-56s %s\n' NAME STATE
   while IFS=$'\t' read -r name state; do
-    [[ "$name" =~ $workspace_template_pattern ]] || continue
+    [[ "$name" =~ $template_pattern ]] || continue
     printf '%-56s %s\n' "$name" "$state"
   done <<< "$rows"
 
   printf '\nPROJECTS\n%-24s %-12s %-16s %s\n' NAME STATE IP 'TCP/22'
   while IFS=$'\t' read -r name state; do
     [[ "$name" =~ $project_pattern ]] || continue
-    select_project "${name#"$project_prefix"}"
+    select_project "${name#$project_prefix}"
     ip=-
     status=-
     if [[ "$state" == running ]]; then
@@ -203,8 +203,8 @@ case "$action" in
         *) die "Unknown argument: $1" ;;
       esac
     done
-    [[ "$base" =~ $workspace_template_pattern ]] ||
-      die "Supply --base with a template name from workspace.sh list."
+    [[ "$base" =~ $template_pattern ]] ||
+      die "Supply --base with a template name like ${template_prefix}v2."
     [[ -n "$agent_key" && -n "$root_key" ]] || die 'Supply both --agent-key and --root-key.'
     [[ $(vm_state "$base") == stopped ]] || die "Expected a stopped template: $base"
     if tart get "$vm" >/dev/null 2>&1; then die "$vm already exists"; fi
