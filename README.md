@@ -20,8 +20,8 @@ Existing VMs are never overwritten.
 
 1. In the Tart window, wait for the installer shell. Run `passwd` as `nixos`
    and set a temporary password.
-2. In the Mac terminal, press **Enter only** to start SSH.
-3. Wait for the SSH password prompt, then enter the temporary password.
+2. Return to the Mac terminal and enter that password at the SSH prompt.
+   The script connects automatically while you set the password.
 
 The script creates an 8 GiB VM with a 40 GB virtual disk. It transfers the
 working tree's Nix configuration, lockfile and guest installer only. It builds
