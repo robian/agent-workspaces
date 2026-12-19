@@ -6,13 +6,19 @@ umask 077
 
 usage() {
   cat <<'HELP'
-Usage: workspace.sh list
-       workspace.sh create PROJECT --base TEMPLATE --agent-key PATH --root-key PATH
-       workspace.sh start PROJECT
-       workspace.sh stop PROJECT
+Usage: workspace.sh COMMAND [OPTIONS]
 
-Supply two distinct Ed25519 public key files at creation.
-SSH status indicates TCP port 22 availability only.
+  list            List templates and workspaces.
+  create PROJECT  Create and start a new workspace. It stays running.
+  start PROJECT   Start an existing stopped workspace.
+  stop PROJECT    Gracefully shut down a running workspace.
+
+Required options for create:
+  --base TEMPLATE    Name of a stopped template
+  --agent-key PATH   Ed25519 public key file for agent
+  --root-key PATH    Separate Ed25519 public key file for root
+
+create and start wait for TCP port 22 to open. Neither checks SSH login.
 HELP
 }
 die() { echo "Error: $*" >&2; exit 1; }
