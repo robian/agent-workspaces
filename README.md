@@ -60,8 +60,8 @@ credentials and SSH private keys off the image.
 | `scripts/tart/build.sh` | Mac-side Tart lifecycle and installer connection |
 | `scripts/tart/install.sh` | Live installer build, disk checks and installation |
 | `vm/configuration.nix` | Shared users, SSH policy, Docker, Tailscale and development tools |
-| `vm/first-boot.nix` | First-boot service and SSH key locations |
-| `vm/first-boot.sh` | Validate and import both public keys from the seed ISO |
+| `vm/provisioning/ssh-keys.nix` | SSH key provisioning service and authorized key locations |
+| `vm/provisioning/ssh-keys.sh` | Validate and import both public keys from the seed ISO |
 | `vm/tart/` | ARM VM boot settings and Disko layout |
 
 Keep local ISOs and keys under the ignored `.local/` directory. When testing

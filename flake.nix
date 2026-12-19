@@ -18,7 +18,7 @@
       modules = [
         disko.nixosModules.disko
         ./vm/configuration.nix
-        ./vm/first-boot.nix
+        ./vm/provisioning/ssh-keys.nix
         ./vm/tart
       ];
     };

@@ -3,7 +3,7 @@
 {
   services.openssh.authorizedKeysFiles = [ "/var/lib/workspace-ssh/keys/%u" ];
 
-  systemd.services.workspace-first-boot = {
+  systemd.services.workspace-ssh-keys = {
     description = "Import workspace SSH public keys from AGENTSEED";
     wantedBy = [ "multi-user.target" ];
     before = [ "sshd.service" ];
@@ -21,6 +21,6 @@
 
     path = with pkgs; [ coreutils diffutils util-linux openssh ];
 
-    script = builtins.readFile ./first-boot.sh;
+    script = builtins.readFile ./ssh-keys.sh;
   };
 }
