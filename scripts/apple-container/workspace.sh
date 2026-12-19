@@ -14,7 +14,7 @@ Usage: workspace.sh COMMAND
   create PROJECT [--cpus N] [--memory NG]   Create a stopped workspace (4 CPUs, 8G).
   start PROJECT                             Boot a stopped workspace, sync mise tools and start SSH.
   stop PROJECT                              Request shutdown with a 60-second grace period.
-  list                                      Show managed workspaces, including stopped ones.
+  list                                      Show all workspaces and compare their image digests.
 
 Use a lowercase project name with letters, digits and internal hyphens.
 Authentication is manual. A running Tailscale daemon may still need login.
@@ -25,6 +25,28 @@ die() { echo "Error: $*" >&2; exit 1; }
 
 workspaces() {
   container list --all --label "$label" --format json
+}
+
+list_workspaces() {
+  local tagged
+  # The local tag may have been deleted while workspaces still exist.
+  tagged=$(container image inspect "$image" 2>/dev/null |
+    jq -er '.[0].configuration.descriptor.digest // empty') || tagged=""
+
+  workspaces | jq -r --arg prefix "$prefix" --arg tagged "$tagged" '
+    ["PROJECT", "STATE", "DIGEST", "CURRENT", "IP"],
+    (sort_by(.configuration.id)[] |
+      .configuration.image.descriptor.digest as $digest |
+      [
+        (.configuration.id | ltrimstr($prefix)),
+        .status.state,
+        (($digest // "-") | split(":") | last | .[:12]),
+        (if $tagged == "" or $digest == null then "unknown"
+         elif $digest == $tagged then "yes" else "no" end),
+        ((.status.networks[0].ipv4Address // "-") | split("/")[0])
+      ])
+    | @tsv
+  ' | column -t
 }
 
 state() {
@@ -104,7 +126,9 @@ case "$action" in
     ;;
   list)
     (( $# == 0 )) || die 'list takes no arguments.'
-    exec container list --all --label "$label"
+    command -v jq >/dev/null || die 'Install jq to inspect workspace state.'
+    list_workspaces
+    exit 0
     ;;
 esac
 

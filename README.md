@@ -23,7 +23,10 @@ To test a change, build again and create a second workspace under a new name.
 Override them at creation with `create demo --cpus 2 --memory 4G`.
 Use a project name of up to 46 lowercase letters, digits and internal
 hyphens. The container name is `agent-workspaces-<project>`.
-`list` shows containers labelled by this script.
+`list` shows running and stopped workspaces with the first 12 characters
+of their image digest. `CURRENT` compares the full digest against the local
+`local/agent-workspaces:debian` tag. It shows `unknown` if either digest is
+unavailable. Updating tools through mise leaves the image digest unchanged.
 
 `start` waits up to 60 seconds for systemd, Docker access as `agent` and
 the Tailscale service. It then copies `images/apple-container/mise.toml` to
@@ -56,7 +59,7 @@ container exec -i agent-workspaces-demo runuser -u agent -- sh -ec '
 ./scripts/apple-container/workspace.sh list
 ```
 
-Set `WORKSPACE_IP` to the IP shown by `list` without the CIDR suffix. Compare the
+Set `WORKSPACE_IP` to the IP shown by `list`. Compare the
 ED25519 fingerprint with the one printed by `start` when it generates the key.
 To check it later, run
 `container exec agent-workspaces-demo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
