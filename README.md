@@ -34,14 +34,15 @@ the live environment.
 
 ## Manage project VMs
 
-Install `jq` on the Mac alongside Tart. Use the stopped template name printed
-by the build. For a trial with new passphrase-free Ed25519 keys, run
+Install `jq` on the Mac alongside Tart. Use the template name printed by
+the build and paths to two distinct Ed25519 public keys.
 
 ```bash
-./scripts/tart/workspace.sh create demo --base AGENT-WORKSPACES-TEMPLATE-nixos-arm64-v2 --generate-keys
 ./scripts/tart/workspace.sh list
-./scripts/tart/workspace.sh ssh demo
-./scripts/tart/workspace.sh ssh demo --root
+./scripts/tart/workspace.sh create demo \
+  --base AGENT-WORKSPACES-TEMPLATE-nixos-arm64-v2 \
+  --agent-key ~/.ssh/agent.pub \
+  --root-key ~/.ssh/admin.pub
 ./scripts/tart/workspace.sh stop demo
 ./scripts/tart/workspace.sh start demo
 ```
@@ -55,29 +56,23 @@ Use the short project name (`demo`) for project commands. It must start with
 a lowercase letter or digit and may also contain hyphens and underscores.
 The script adds `agent-workspaces-` to form the Tart name (`agent-workspaces-demo`).
 
-For running projects, `ready` means the
-agent SSH login succeeded without prompting. A locked key can show as
-`unverified` even when the VM is healthy. Use `ssh demo` to log in interactively.
-
-Keys live in `~/.ssh/agent-workspaces/demo/` by default. To use existing keys,
-omit `--generate-keys` and supply two distinct Ed25519 pairs named `agent`,
-`agent.pub`, `root` and `root.pub`. Set `WORKSPACE_KEY_DIR` for all commands
-if using a different directory. Generation requires a new directory.
-SSH trusts the host key on first connection and records it under the Tart
-name in known_hosts so DHCP address changes are harmless. Use a trusted network
-for first boot. SSH agent forwarding is disabled.
-
 `create` clones the template and boots headlessly with a temporary read-only
-`AGENTSEED` ISO containing only the two public keys. It checks both logins.
-The guest imports the keys once into `/var/lib/workspace-ssh/keys`. The host
-removes the temporary seed when Tart exits. Normal starts need no ISO and
-verify the agent login. The VM inherits the template's hardware settings
-and guest hostname. Tailscale enrollment and project checkout are separate.
+`AGENTSEED` ISO containing only the two public keys. The guest imports them
+once into `/var/lib/workspace-ssh/keys`. The host removes the seed when Tart
+exits. Later starts require no keys or ISO. The VM inherits the template's
+hardware settings and guest hostname. Tailscale enrollment and project
+checkout are separate.
+
+`create` and `start` wait for TCP port 22 to open. The `TCP/22` column in
+`list` reports the same check. This does not verify key import or login.
+Use OpenSSH with your own configuration to connect.
+
+```bash
+ssh -a agent@"$(tart ip agent-workspaces-demo)"
+```
 
 If provisioning fails, inspect `~/Library/Logs/agent-workspaces/agent-workspaces-demo.log`.
-The clone is retained. Stop it, correct the keys and run
-`./scripts/tart/workspace.sh start demo --seed` to retry an incomplete import.
-An existing key installation will be preserved.
+The clone is retained. A normal restart does not repeat provisioning.
 
 Use `agent` for development and `root` for administration. Both SSH logins
 require public keys. The agent has no wheel membership, but its access to
@@ -90,7 +85,7 @@ credentials and SSH private keys off the image.
 | --- | --- |
 | `flake.nix`, `flake.lock` | Compose the system and pin stable Nixpkgs, unstable tools and Disko |
 | `scripts/tart/build.sh` | Mac-side Tart lifecycle and installer connection |
-| `scripts/tart/workspace.sh` | Mac-side project VM lifecycle, seed generation and SSH |
+| `scripts/tart/workspace.sh` | Mac-side project VM lifecycle, seed generation and port checks |
 | `scripts/tart/names.sh` | Shared template and project naming conventions |
 | `scripts/tart/install.sh` | Live installer build, disk checks and installation |
 | `vm/configuration.nix` | Shared users, SSH policy, Docker, Tailscale and development tools |
