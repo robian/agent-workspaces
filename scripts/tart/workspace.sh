@@ -9,8 +9,8 @@ usage() {
 Usage: workspace.sh COMMAND [OPTIONS]
 
   list            List templates and workspaces.
-  create PROJECT  Create and start a new workspace. It stays running.
-  start PROJECT   Start an existing stopped workspace.
+  create PROJECT  Provision a new workspace and leave it stopped.
+  start PROJECT   Boot a provisioned workspace without the seed.
   stop PROJECT    Gracefully shut down a running workspace.
 
 Required options for create:
@@ -18,7 +18,7 @@ Required options for create:
   --agent-key PATH   Ed25519 public key file for agent
   --root-key PATH    Separate Ed25519 public key file for root
 
-create and start wait for TCP port 22 to open. Neither checks SSH login.
+Run start after create. Only start waits for TCP port 22.
 HELP
 }
 die() { echo "Error: $*" >&2; exit 1; }
@@ -43,7 +43,7 @@ stop_project() {
     *) die "Cannot request shutdown of $vm while $state" ;;
   esac
 
-  # Match both boot commands, excluding the seed cleanup shell and other VMs.
+  # Include workspaces still running with a seed from an earlier release.
   pattern="^(/[^[:space:]]*/)?tart run --no-graphics( --disk .*/seed[.]iso:ro)? $vm$"
   pid=$(pgrep -u "$(id -u)" -f "$pattern") || die "Cannot find the Tart process for $vm"
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] || die "Ambiguous Tart process for $vm"
@@ -114,25 +114,53 @@ make_seed() {
     -o "$work/seed.iso" "$work/seed"
 }
 
-boot() {
-  local log pid
-  log="$HOME/Library/Logs/agent-workspaces/$vm.log"
-  mkdir -p "$(dirname "$log")"
-  echo "Starting $vm (log: $log)"
-  if [[ "$action" == create ]]; then
-    # Keep the temporary seed until Tart releases the disk.
-    nohup bash -c '
-      tart run --no-graphics --disk "$1/seed.iso:ro" "$2"
-      result=$?
-      rm -rf "$1"
-      exit "$result"
-    ' bash "$work" "$vm" </dev/null >"$log" 2>&1 &
-    pid=$!
-    trap - EXIT
-  else
-    nohup tart run --no-graphics "$vm" </dev/null >"$log" 2>&1 &
-    pid=$!
+cleanup_create() {
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+    echo "Requesting graceful shutdown of $clone" >&2
+    kill -USR2 "$pid" 2>/dev/null || true
   fi
+  if [[ -n "$clone" ]]; then
+    echo "Unpublished VM retained: $clone (log: $log)" >&2
+  fi
+  rm -rf "$work"
+}
+
+provision() {
+  # Publish only a verified, stopped VM under the project name.
+  work=$(mktemp -d)
+  pid=
+  clone=
+  trap cleanup_create EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
+  make_seed
+  mkdir "$work/status"
+  local temp="${builder_prefix}provision-${work##*/}"
+  tart clone "$base" "$temp"
+  clone=$temp
+  echo "Provisioning $vm (log: $log)"
+  nohup tart run --no-graphics --disk "$work/seed.iso:ro" \
+    --dir "$work/status:tag=workspace-status" "$clone" </dev/null >"$log" 2>&1 &
+  pid=$!
+  local deadline=$((SECONDS + 90))
+  while kill -0 "$pid" 2>/dev/null; do
+    (( SECONDS < deadline )) || die "Provisioning timed out. Check that the template supports automatic shutdown."
+    sleep 1
+  done
+  wait "$pid" || die "Tart exited with an error during provisioning."
+  pid=
+  [[ -f "$work/status/verified" ]] || die "Guest did not confirm the hostname and both SSH keys."
+  [[ $(vm_state "$clone") == stopped ]] || die "Cannot confirm shutdown of $clone"
+  tart rename "$clone" "$vm"
+  clone=
+  echo "Provisioned $vm (stopped). Start it with: $0 start $project"
+}
+
+start_project() {
+  local pid
+  echo "Starting $vm (log: $log)"
+  nohup tart run --no-graphics "$vm" </dev/null >"$log" 2>&1 &
+  pid=$!
   for ((i = 0; i < 60; i++)); do
     kill -0 "$pid" 2>/dev/null || die "Tart exited. See $log"
     if ip=$(tart ip "$vm" 2>/dev/null) && ssh_port_open "$ip"; then
@@ -159,6 +187,7 @@ if [[ "$action" == list ]]; then
 fi
 select_project "${1:?Supply a project name}"
 shift
+log="$HOME/Library/Logs/agent-workspaces/$vm.log"
 case "$action" in
   create)
     [[ "$project" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] ||
@@ -179,16 +208,14 @@ case "$action" in
     [[ -n "$agent_key" && -n "$root_key" ]] || die 'Supply both --agent-key and --root-key.'
     [[ $(vm_state "$base") == stopped ]] || die "Expected a stopped template: $base"
     if tart get "$vm" >/dev/null 2>&1; then die "$vm already exists"; fi
-    work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT
-    make_seed
-    tart clone "$base" "$vm"
-    boot
+    mkdir -p "$(dirname "$log")"
+    provision
     ;;
   start)
     [[ $# == 0 ]] || die "Unknown argument: $1"
     [[ $(vm_state "$vm") == stopped ]] || die "Expected a stopped VM: $vm"
-    boot
+    mkdir -p "$(dirname "$log")"
+    start_project
     ;;
   stop)
     [[ $# == 0 ]] || die 'stop takes only a project name'

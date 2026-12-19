@@ -44,7 +44,6 @@ the build and paths to two distinct Ed25519 public keys.
   --base AGENT-WORKSPACES-TEMPLATE-nixos-arm64-v2 \
   --agent-key ~/.ssh/agent.pub \
   --root-key ~/.ssh/admin.pub
-./scripts/tart/workspace.sh stop demo
 ./scripts/tart/workspace.sh start demo
 ```
 
@@ -58,21 +57,25 @@ creates the Tart VM `agent-workspaces-demo` with hostname `demo`. Use 1–63
 lowercase letters, digits or hyphens, beginning and ending with a letter
 or digit. Choose a unique name for each workspace on your tailnet.
 
-`create` clones the template and boots headlessly with a temporary read-only
-`AGENTSEED` ISO containing the hostname and both public keys. The guest saves
-its name in `/etc/hostname` and the keys in `/var/lib/workspace-ssh/keys`.
-The host removes the seed when Tart exits. Later starts require no keys
-or ISO. Tailscale enrollment and project checkout are separate.
+`create` leaves the workspace **stopped**. It boots a temporary clone with
+a read-only `AGENTSEED` ISO containing the hostname and both public keys.
+The guest checks the running hostname, `/etc/hostname` and both files under
+`/var/lib/workspace-ssh/keys` against the seed. It records success in an
+empty temporary directory shared by the Mac and requests a systemd power-off.
+The host waits for Tart to exit, checks the confirmation and stopped state,
+then names the clone and removes the temporary files.
 
-Build a new template to enable hostname assignment. Existing VMs keep
-their current hostname. Renaming a VM in Tart does not rename the guest.
+Use `start` for every working session, including the first. It boots without
+the seed or shared directory and waits for TCP port 22. The `TCP/22` column
+in `list` reports the same check. Neither command authenticates over SSH.
+Tailscale enrollment and project checkout are separate. Renaming a VM in
+Tart does not change its guest hostname.
 
-`create` and `start` wait for TCP port 22 to open. The `TCP/22` column in
-`list` reports the same check. This does not verify key import or login.
-Use OpenSSH with your own configuration to connect.
+Connect with OpenSSH, then stop the workspace after logging out.
 
 ```bash
 ssh -a agent@"$(tart ip agent-workspaces-demo)"
+./scripts/tart/workspace.sh stop demo
 ```
 
 `stop` sends `SIGUSR2` to the project's `tart run` process to request a
@@ -80,7 +83,9 @@ graceful guest shutdown without SSH. It waits up to 60 seconds for Tart to
 report `stopped`. On timeout it returns an error and never forces a power-off.
 
 If provisioning fails, inspect `~/Library/Logs/agent-workspaces/agent-workspaces-demo.log`.
-The clone is retained. A normal restart does not repeat provisioning.
+Any unpublished clone is retained under the temporary name printed by
+`create` and is visible in `tart list`. After 90 seconds, `create` requests
+a graceful stop and exits with an error. Check the VM state before cleanup.
 
 Use `agent` for development and `root` for administration. Both SSH logins
 require public keys. The agent has no wheel membership, but its access to
@@ -101,7 +106,7 @@ credentials and SSH private keys off the image.
 | `vm/provisioning/hostname.nix`, `hostname.sh` | Persist and apply the workspace hostname before networking starts |
 | `vm/provisioning/ssh-keys.nix` | SSH key provisioning service and authorized key locations |
 | `vm/provisioning/ssh-keys.sh` | Validate and import both public keys from the seed ISO |
-| `vm/tart/` | ARM VM boot settings and Disko layout |
+| `vm/tart/` | ARM VM boot settings, Disko layout and provisioning shutdown |
 
 Keep local ISOs and keys under the ignored `.local/` directory. When testing
 an infrastructure change, commit the configuration used to create the
