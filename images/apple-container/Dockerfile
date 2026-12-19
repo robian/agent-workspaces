@@ -1,17 +1,14 @@
 # syntax=docker/dockerfile:1
 ARG BASE=debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
 FROM ${BASE} AS tools
-ARG CODEX=0.177.4
-ARG GH=2.107.0
+ARG MISE=2026.12.7
 ARG TAILSCALE=1.106.3
-ADD --checksum=sha256:708fa553af00bb0ced3695b4d461517a27274aa95bb0d4431061e71f962c0f94 \
-    https://github.com/openai/codex/releases/download/rust-v${CODEX}/codex-package-aarch64-unknown-linux-musl.tar.gz /codex.tar.gz
-ADD --checksum=sha256:5bfb8243c06d2ae01f7370ebe8d04cac4ff76c46e9b0348e57489eb4415151c5 \
-    https://github.com/cli/cli/releases/download/v${GH}/gh_${GH}_linux_arm64.deb /gh.deb
+ADD --checksum=sha256:98442d0a565fbd25a8e1393e9a830c8f118215210713065668109bada9e507a4 \
+    https://github.com/jdx/mise/releases/download/v${MISE}/mise-v${MISE}-linux-arm64.tar.gz /mise.tar.gz
 ADD --checksum=sha256:d02e91069fcb8cb6031cfc00d406db240905adc2f89d5937bd6a5d402ef4f2cb \
     https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE}_arm64.tgz /tailscale.tgz
-RUN mkdir -p /export/opt/codex /ts && tar xzf /codex.tar.gz -C /export/opt/codex \
-    && dpkg-deb -x /gh.deb /export \
+RUN mkdir /ts && tar xzf /mise.tar.gz mise/bin/mise \
+    && install -D mise/bin/mise /export/usr/local/bin/mise \
     && tar xzf /tailscale.tgz -C /ts --strip-components=1 \
     && install -D /ts/tailscale /export/usr/bin/tailscale \
     && install -D /ts/tailscaled /export/usr/sbin/tailscaled \
@@ -20,8 +17,9 @@ RUN mkdir -p /export/opt/codex /ts && tar xzf /codex.tar.gz -C /export/opt/codex
 
 FROM ${BASE}
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    systemd-sysv dbus libkmod2 ca-certificates openssh-client \
-    iproute2 iptables kmod git curl jq ripgrep unzip rsync strace ncurses-term less \
+    systemd-sysv dbus libkmod2 ca-certificates openssh-client openssh-server procps \
+    iproute2 iptables kmod git curl jq ripgrep unzip rsync strace ncurses-term less xz-utils \
+    && rm -f /etc/ssh/ssh_host_* \
     && rm -rf /var/lib/apt/lists/*
 ADD --checksum=sha256:1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570 \
     https://download.docker.com/linux/debian/gpg /etc/apt/keyrings/docker.asc
@@ -33,12 +31,16 @@ RUN chmod 644 /etc/apt/keyrings/docker.asc \
     docker-compose-plugin=5.8.1-1~debian.13~trixie docker-buildx-plugin=0.39.1-1~debian.13~trixie \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=tools /export/ /
-RUN ln -s /opt/codex/bin/codex /usr/local/bin/codex \
-    && ln -s ../g/ghostty /usr/share/terminfo/x/xterm-ghostty \
+COPY ssh.conf /etc/ssh/sshd_config.d/workspace.conf
+COPY --chmod=755 start-tools.sh /usr/local/bin/start-tools
+# Start SSH after tool installation. Bash reads .bashrc for SSH commands.
+RUN ln -s ../g/ghostty /usr/share/terminfo/x/xterm-ghostty \
     && useradd --create-home --shell /bin/bash --groups docker agent \
+    && sed -i '1i export PATH="$HOME/.local/share/mise/shims:$PATH"' /home/agent/.bashrc \
+    && systemctl disable ssh.service ssh.socket \
     && systemctl enable docker tailscaled \
     && systemctl set-default multi-user.target \
-    && docker compose version && docker buildx version && gh --version && codex --version && tailscale version
+    && docker compose version && docker buildx version && mise --version && tailscale version
 
 ENV container=container
 # Each new workspace generates its own machine ID. Apple provides networking.

@@ -12,7 +12,7 @@ Usage: workspace.sh COMMAND
 
   build                                     Build the local Debian ARM64 image.
   create PROJECT [--cpus N] [--memory NG]   Create a stopped workspace (4 CPUs, 8G).
-  start PROJECT                             Boot and wait for systemd, Docker and Tailscale.
+  start PROJECT                             Boot a stopped workspace, sync mise tools and start SSH.
   stop PROJECT                              Request shutdown with a 60-second grace period.
   list                                      Show managed workspaces, including stopped ones.
 
@@ -67,6 +67,21 @@ wait_ready() {
   '; then
     die "Workspace not ready. Inspect with: container logs $name"
   fi
+}
+
+start_workspace() {
+  local config
+  config="$(dirname "$0")/../../images/apple-container/mise.toml"
+  container start "$name"
+  wait_ready
+  if container exec "$name" test -x /usr/local/bin/start-tools; then
+    if ! container exec -i "$name" /usr/local/bin/start-tools < "$config"; then
+      container stop --time 60 "$name"
+      die "Tool setup or SSH failed. Fix the error and retry start."
+    fi
+  else
+    echo "Legacy workspace. Skipping mise and SSH." >&2
+  fi
   echo "Ready. Open a shell with: container exec -it $name runuser -l agent"
 }
 
@@ -101,8 +116,8 @@ fi
 command -v jq >/dev/null || die 'Install jq to inspect workspace state.'
 current=$(state)
 case "$action:$current" in
-  start:stopped) container start "$name"; wait_ready ;;
-  start:running) wait_ready ;;
+  start:stopped) start_workspace ;;
+  start:running) echo "$name is already running." ;;
   stop:running) container stop --time 60 "$name" ;;
   stop:stopped) echo "$name is already stopped." ;;
   *:) die "No managed workspace named $project. See $0 list." ;;

@@ -15,7 +15,7 @@ container system start
 
 `build` uses only `images/apple-container/` and tags the local ARM64 image
 `local/agent-workspaces:debian`. The Dockerfile pins the Debian 13 slim base,
-Docker packages, Codex, GitHub CLI and Tailscale. Other Debian packages
+Docker packages, mise and Tailscale. Other Debian packages
 follow trixie updates. Rebuilding the image leaves existing workspaces alone.
 To test a change, build again and create a second workspace under a new name.
 
@@ -26,14 +26,43 @@ hyphens. The container name is `agent-workspaces-<project>`.
 `list` shows containers labelled by this script.
 
 `start` waits up to 60 seconds for systemd, Docker access as `agent` and
-the Tailscale service. A fresh workspace is ready before authentication.
+the Tailscale service. It then copies `images/apple-container/mise.toml` to
+`/etc/mise/config.toml`, installs missing tools as `agent` and starts SSH.
+The first start needs internet access. Starting an already running workspace
+does nothing. Older images without mise keep their original tools.
+
+To update Codex, GitHub CLI or Neovim, edit the version in that file and
+use `workspace.sh stop demo` followed by `workspace.sh start demo`.
+Use the script for startup so tool installation and SSH setup run.
+Stop/start preserves the writable filesystem, including credentials.
+Deleting the workspace removes that state.
+
 For diagnostics, run `container exec agent-workspaces-demo systemctl --failed`
 and `container exec agent-workspaces-demo journalctl -b --no-pager`.
 
 ### Connect and authenticate
 
-Open the development shell from the Mac. The login shell initializes the
-agent's home directory and supplementary Docker group.
+SSH accepts public keys for `agent` only. Install a dedicated public key once
+from the Mac. Substitute your own public key path if needed.
+
+```bash
+container exec -i agent-workspaces-demo runuser -u agent -- sh -ec '
+  umask 077
+  mkdir -p ~/.ssh
+  cat >> ~/.ssh/authorized_keys
+' < .local/keys/agent.pub
+./scripts/apple-container/workspace.sh list
+```
+
+Set `WORKSPACE_IP` to the IP shown by `list` without the CIDR suffix. Compare the
+ED25519 fingerprint with the one printed by `start`. Use the same SSH
+host in Codex Desktop with agent forwarding disabled.
+
+```bash
+ssh -a -o IdentitiesOnly=yes -i .local/keys/agent agent@"$WORKSPACE_IP"
+```
+
+Alternatively open a shell directly from the Mac.
 
 ```bash
 container exec -it agent-workspaces-demo runuser -l agent
@@ -48,11 +77,9 @@ docker compose version
 docker run --rm hello-world
 gh auth login --hostname github.com --git-protocol https
 codex login --device-auth
-codex remote-control start
 ```
 
-Docker and Tailscale start through systemd. Codex remote control is opt-in.
-Start it again as `agent` after a workspace restart if needed.
+Desktop launches Codex over SSH. No remote-control daemon is required.
 
 For Tailscale previews, run the following from the Mac once per workspace.
 Choose a unique tailnet hostname. The operator setting lets `agent` manage
