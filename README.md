@@ -1,10 +1,10 @@
 # Agent workspaces
 
-Build a reusable NixOS development VM on Apple Silicon. The Mac runs Tart.
+Build a reusable NixOS development VM on Apple Silicon. The Mac runs Tart or, for experimental template builds, UTM.
 The official NixOS live installer builds and installs the system inside a new VM.
 No Nix installation on macOS is required.
 
-## Build a stopped template
+## Build a stopped Tart template
 
 Install Tart and download the [NixOS minimal ARM64 ISO](https://nixos.org/download/).
 Use a trusted local network for the installer. The script accepts the temporary
@@ -33,7 +33,33 @@ temporary VM name for inspection or deletion.
 first boot to initialize its identity. The installer password belongs only to
 the live environment.
 
-## Manage project VMs
+## Build a stopped UTM template (experimental)
+
+Use UTM 5.0.9 on Apple Silicon. Open UTM once and allow the terminal to
+control it when macOS asks. The script finds `utmctl` on PATH or in
+`/Applications/UTM.app`. Choose a bridge interface from
+`networksetup -listallhardwareports`.
+
+```bash
+./scripts/utm/build.sh --iso .local/nixos.iso --bridge en0
+```
+
+The builder uses Apple Virtualization, 8 GiB RAM, a 40 GiB disk and shared
+networking. The script enables the keyboard in the new builder's
+`config.plist` and asks UTM to reload it. Run `passwd` in the installer
+window, then enter that temporary password at the Mac's SSH prompt.
+The script waits for UTM to discover the shared IPv4 address via ARP.
+
+After installation and shutdown, the script removes the ISO and display,
+keeps shared networking first and adds the bridge. The bridge connects
+future clones directly to the LAN. Use it on trusted networks. UTM records
+the host interface name, so check it if moving the VM to another Mac.
+
+Leave the template stopped. The Tart workspace command does not manage
+UTM clones. If a build fails, inspect the temporary VM in UTM before
+deleting it or retrying under a new name.
+
+## Manage Tart project VMs
 
 Install `jq` on the Mac alongside Tart. Use the template name printed by
 the build and paths to two distinct Ed25519 public keys.
@@ -100,13 +126,16 @@ credentials and SSH private keys off the image.
 | `scripts/tart/build.sh` | Mac-side Tart lifecycle and installer connection |
 | `scripts/tart/workspace.sh` | Mac-side project VM lifecycle, seed generation and port checks |
 | `scripts/tart/names.sh` | Shared template and project naming conventions |
-| `scripts/tart/install.sh` | Live installer build, disk checks and installation |
+| `scripts/install.sh` | Live installer build, disk checks and installation |
 | `vm/configuration.nix` | Shared users, SSH policy, Docker, Tailscale and development tools |
 | `vm/provisioning/seed.sh` | Mount the read-only seed for a provisioning service |
 | `vm/provisioning/hostname.nix`, `hostname.sh` | Persist and apply the workspace hostname before networking starts |
 | `vm/provisioning/ssh-keys.nix` | SSH key provisioning service and authorized key locations |
 | `vm/provisioning/ssh-keys.sh` | Validate and import both public keys from the seed ISO |
-| `vm/tart/` | ARM VM boot settings, Disko layout and provisioning shutdown |
+| `scripts/utm/build.sh`, `template.applescript` | Experimental Mac-side UTM template builder |
+| `vm/boot.nix`, `vm/disk.nix` | Shared ARM VM boot settings and Disko layout |
+| `vm/tart/` | Tart networking and provisioning shutdown |
+| `vm/utm/` | UTM guest settings |
 
 Keep local ISOs and keys under the ignored `.local/` directory. When testing
 an infrastructure change, commit the configuration used to create the

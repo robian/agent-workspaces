@@ -11,7 +11,7 @@ die() { echo "Installer: $*" >&2; exit 1; }
 sudo -n true
 
 export NIX_CONFIG='experimental-features = nix-command flakes'
-config=.#nixosConfigurations.agent-base.config
+config=.#nixosConfigurations.${1:-agent-base}.config
 
 # Check the actual locked Disko definition, not just the shell's device name.
 target=$(nix eval --no-update-lock-file --raw "$config.disko.devices.disk" \

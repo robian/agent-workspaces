@@ -10,8 +10,8 @@
     };
   };
 
-  outputs = { nixpkgs, unstable, disko, ... }: {
-    nixosConfigurations.agent-base = nixpkgs.lib.nixosSystem {
+  outputs = { nixpkgs, unstable, disko, ... }: let
+    systemFor = platform: nixpkgs.lib.nixosSystem {
       system = "aarch64-linux";
       specialArgs.pkgsUnstable = unstable.legacyPackages.aarch64-linux;
 
@@ -20,8 +20,11 @@
         ./vm/configuration.nix
         ./vm/provisioning/hostname.nix
         ./vm/provisioning/ssh-keys.nix
-        ./vm/tart
+        platform
       ];
     };
+  in {
+    nixosConfigurations.agent-base = systemFor ./vm/tart;
+    nixosConfigurations.agent-utm = systemFor ./vm/utm;
   };
 }
