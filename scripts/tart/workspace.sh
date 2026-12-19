@@ -47,10 +47,10 @@ list_workspaces() {
   local rows name state status
   rows=$(tart list --source local --format json |
     jq -r '.[] | [.Name,.State] | @tsv')
-  printf 'TEMPLATES\n%-32s %s\n' NAME STATE
+  printf 'TEMPLATES\n%-56s %s\n' NAME STATE
   while IFS=$'\t' read -r name state; do
     [[ "$name" =~ $template_pattern ]] || continue
-    printf '%-32s %s\n' "$name" "$state"
+    printf '%-56s %s\n' "$name" "$state"
   done <<< "$rows"
 
   printf '\nPROJECTS\n%-24s %-12s %-16s %s\n' NAME STATE IP SSH

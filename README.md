@@ -15,7 +15,7 @@ VM's SSH host key on first use and disables SSH agent forwarding.
 ```
 
 The path can be absolute or relative to your current directory. Alternatively,
-set `NIXOS_ISO`. Use `--name agent-base-v2` to override the timestamped name.
+set `NIXOS_ISO`. Use `--name AGENT-WORKSPACES-TEMPLATE-nixos-arm64-v2` to override the timestamped name.
 Existing VMs are never overwritten.
 
 1. In the Tart window, wait for the installer shell. Run `passwd` as `nixos`
@@ -38,7 +38,7 @@ Install `jq` on the Mac alongside Tart. Use the stopped template name printed
 by the build. For a trial with new passphrase-free Ed25519 keys, run
 
 ```bash
-./scripts/tart/workspace.sh create demo --base agent-base-v2 --generate-keys
+./scripts/tart/workspace.sh create demo --base AGENT-WORKSPACES-TEMPLATE-nixos-arm64-v2 --generate-keys
 ./scripts/tart/workspace.sh list
 ./scripts/tart/workspace.sh ssh demo
 ./scripts/tart/workspace.sh ssh demo --root
@@ -48,12 +48,12 @@ by the build. For a trial with new passphrase-free Ed25519 keys, run
 
 `list` discovers local templates and projects by name. Other VMs are ignored.
 Use the full template name for `--base`. Both `--name` and `--base` require
-`agent-base-` followed by a letter or digit, then letters, digits, dots,
+`AGENT-WORKSPACES-TEMPLATE-nixos-arm64-` followed by a letter or digit, then letters, digits, dots,
 underscores or hyphens. Only clone a stopped, unbooted template.
 
 Use the short project name (`demo`) for project commands. It must start with
 a lowercase letter or digit and may also contain hyphens and underscores.
-The script adds `agent-project-` to form the Tart name (`agent-project-demo`).
+The script adds `agent-workspaces-` to form the Tart name (`agent-workspaces-demo`).
 
 For running projects, `ready` means the
 agent SSH login succeeded without prompting. A locked key can show as
@@ -74,7 +74,7 @@ removes the temporary seed when Tart exits. Normal starts need no ISO and
 verify the agent login. The VM inherits the template's hardware settings
 and guest hostname. Tailscale enrollment and project checkout are separate.
 
-If provisioning fails, inspect `~/Library/Logs/agent-workspaces/agent-project-demo.log`.
+If provisioning fails, inspect `~/Library/Logs/agent-workspaces/agent-workspaces-demo.log`.
 The clone is retained. Stop it, correct the keys and run
 `./scripts/tart/workspace.sh start demo --seed` to retry an incomplete import.
 An existing key installation will be preserved.

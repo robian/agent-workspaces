@@ -4,11 +4,11 @@ set -euo pipefail
 source "$(dirname "$0")/names.sh"
 
 usage() {
-  cat <<'HELP'
+  cat <<HELP
 Usage: scripts/tart/build.sh [--iso PATH] [--name NAME]
 
   --iso PATH   Official NixOS minimal ARM64 ISO (or set NIXOS_ISO)
-  --name NAME  New stopped template (default: agent-base-<UTC timestamp>)
+  --name NAME  New stopped template (default: ${template_prefix}<UTC timestamp>)
   -h, --help   Show this help
 HELP
 }
@@ -40,7 +40,7 @@ fi
 
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
-builder="agent-build-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+builder="${builder_prefix}$(date -u +%Y%m%dT%H%M%SZ)-$$"
 created=false
 pid=
 
