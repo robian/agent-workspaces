@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
   cat <<'HELP'
-Usage: build/tart/build.sh [--iso PATH] [--name NAME]
+Usage: scripts/tart/build.sh [--iso PATH] [--name NAME]
 
   --iso PATH   Official NixOS minimal ARM64 ISO (or set NIXOS_ISO)
   --name NAME  New stopped template (default: agent-base-<UTC timestamp>)
@@ -59,7 +59,7 @@ trap 'exit 143' TERM HUP
 
 # Snapshot working files before boot. Never send .local, .git, or the ISO.
 COPYFILE_DISABLE=1 tar --no-xattrs -cf "$work/source.tar" \
-  flake.nix flake.lock vm/*.nix vm/tart/*.nix build/tart/install.sh
+  flake.nix flake.lock vm/*.nix vm/tart/*.nix scripts/tart/install.sh
 
 echo "Creating temporary VM $builder"
 tart create --linux --disk-size 40 "$builder"
@@ -78,7 +78,7 @@ ip=$(tart ip --wait 60 "$builder")
 ssh -F /dev/null -a -T -o IdentityAgent=none -o PubkeyAuthentication=no \
   -o ClearAllForwardings=yes -o ConnectTimeout=15 \
   -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$work/known_hosts" \
-  "nixos@$ip" 'set -e; cd "$(mktemp -d)"; tar -xf -; bash build/tart/install.sh' \
+  "nixos@$ip" 'set -e; cd "$(mktemp -d)"; tar -xf -; bash scripts/tart/install.sh' \
   < "$work/source.tar"
 
 echo "Waiting for clean shutdown..."

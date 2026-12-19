@@ -11,7 +11,7 @@ Use a trusted local network for the installer. The script accepts the temporary
 VM's SSH host key on first use and disables SSH agent forwarding.
 
 ```bash
-./build/tart/build.sh --iso "$HOME/Downloads/nixos.iso"
+./scripts/tart/build.sh --iso "$HOME/Downloads/nixos.iso"
 ```
 
 The path can be absolute or relative to your current directory. Alternatively,
@@ -57,8 +57,8 @@ credentials and SSH private keys off the image.
 | Path | Responsibility |
 | --- | --- |
 | `flake.nix`, `flake.lock` | Compose the system and pin stable Nixpkgs, unstable tools and Disko |
-| `build/tart/build.sh` | Mac-side Tart lifecycle and installer connection |
-| `build/tart/install.sh` | Live installer build, disk checks and installation |
+| `scripts/tart/build.sh` | Mac-side Tart lifecycle and installer connection |
+| `scripts/tart/install.sh` | Live installer build, disk checks and installation |
 | `vm/configuration.nix` | Shared users, SSH policy, Docker, Tailscale and development tools |
 | `vm/first-boot.nix` | Per-clone public key import |
 | `vm/tart/` | ARM VM boot settings and Disko layout |
