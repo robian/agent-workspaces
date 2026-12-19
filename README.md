@@ -71,6 +71,10 @@ Use OpenSSH with your own configuration to connect.
 ssh -a agent@"$(tart ip agent-workspaces-demo)"
 ```
 
+`stop` sends `SIGUSR2` to the project's `tart run` process to request a
+graceful guest shutdown without SSH. It waits up to 60 seconds for Tart to
+report `stopped`. On timeout it returns an error and never forces a power-off.
+
 If provisioning fails, inspect `~/Library/Logs/agent-workspaces/agent-workspaces-demo.log`.
 The clone is retained. A normal restart does not repeat provisioning.
 

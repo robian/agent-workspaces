@@ -28,6 +28,34 @@ vm_state() {
   tart get "$1" --format json | jq -er '.State'
 }
 
+stop_project() {
+  local state pid pattern deadline
+  state=$(vm_state "$vm") || die "Cannot determine state of $vm"
+  case "$state" in
+    stopped) echo "$vm is already stopped"; return ;;
+    running) ;;
+    *) die "Cannot request shutdown of $vm while $state" ;;
+  esac
+
+  # Match both boot commands, excluding the seed cleanup shell and other VMs.
+  pattern="^(/[^[:space:]]*/)?tart run --no-graphics( --disk .*/seed[.]iso:ro)? $vm$"
+  pid=$(pgrep -u "$(id -u)" -f "$pattern") || die "Cannot find the Tart process for $vm"
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || die "Ambiguous Tart process for $vm"
+
+  echo "Requesting graceful shutdown of $vm"
+  kill -USR2 "$pid" || die "Failed to request shutdown of $vm"
+  deadline=$((SECONDS + 60))
+  while true; do
+    state=$(vm_state "$vm") || die "Cannot verify shutdown of $vm"
+    if [[ "$state" == stopped ]]; then
+      echo "$vm stopped"
+      return
+    fi
+    (( SECONDS < deadline )) || die "Timed out waiting for $vm to stop. No forced shutdown attempted."
+    sleep 1
+  done
+}
+
 ssh_port_open() {
   nc -z -G 1 "$1" 22 2>/dev/null
 }
@@ -155,6 +183,6 @@ case "$action" in
     ;;
   stop)
     [[ $# == 0 ]] || die 'stop takes only a project name'
-    exec tart stop "$vm"
+    stop_project
     ;;
 esac
