@@ -52,16 +52,19 @@ Use the full template name for `--base`. Both `--name` and `--base` require
 `AGENT-WORKSPACES-TEMPLATE-nixos-arm64-` followed by a letter or digit, then letters, digits, dots,
 underscores or hyphens. Only clone a stopped, unbooted template.
 
-Use the short project name (`demo`) for project commands. It must start with
-a lowercase letter or digit and may also contain hyphens and underscores.
-The script adds `agent-workspaces-` to form the Tart name (`agent-workspaces-demo`).
+The short project name becomes the guest hostname. For example, `demo`
+creates the Tart VM `agent-workspaces-demo` with hostname `demo`. Use 1–63
+lowercase letters, digits or hyphens, beginning and ending with a letter
+or digit. Choose a unique name for each workspace on your tailnet.
 
 `create` clones the template and boots headlessly with a temporary read-only
-`AGENTSEED` ISO containing only the two public keys. The guest imports them
-once into `/var/lib/workspace-ssh/keys`. The host removes the seed when Tart
-exits. Later starts require no keys or ISO. The VM inherits the template's
-hardware settings and guest hostname. Tailscale enrollment and project
-checkout are separate.
+`AGENTSEED` ISO containing the hostname and both public keys. The guest saves
+its name in `/etc/hostname` and the keys in `/var/lib/workspace-ssh/keys`.
+The host removes the seed when Tart exits. Later starts require no keys
+or ISO. Tailscale enrollment and project checkout are separate.
+
+Build a new template to enable hostname assignment. Existing VMs keep
+their current hostname. Renaming a VM in Tart does not rename the guest.
 
 `create` and `start` wait for TCP port 22 to open. The `TCP/22` column in
 `list` reports the same check. This does not verify key import or login.
@@ -93,6 +96,8 @@ credentials and SSH private keys off the image.
 | `scripts/tart/names.sh` | Shared template and project naming conventions |
 | `scripts/tart/install.sh` | Live installer build, disk checks and installation |
 | `vm/configuration.nix` | Shared users, SSH policy, Docker, Tailscale and development tools |
+| `vm/provisioning/seed.sh` | Mount the read-only seed for a provisioning service |
+| `vm/provisioning/hostname.nix`, `hostname.sh` | Persist and apply the workspace hostname before networking starts |
 | `vm/provisioning/ssh-keys.nix` | SSH key provisioning service and authorized key locations |
 | `vm/provisioning/ssh-keys.sh` | Validate and import both public keys from the seed ISO |
 | `vm/tart/` | ARM VM boot settings and Disko layout |

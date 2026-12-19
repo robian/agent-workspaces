@@ -98,6 +98,7 @@ stage_key() {
 
 make_seed() {
   mkdir "$work/seed"
+  printf '%s\n' "$project" > "$work/seed/hostname"
   stage_key "$agent_key" "$work/seed/agent.pub"
   stage_key "$root_key" "$work/seed/root.pub"
   if cmp -s "$work/seed/agent.pub" "$work/seed/root.pub"; then
@@ -154,6 +155,8 @@ select_project "${1:?Supply a project name}"
 shift
 case "$action" in
   create)
+    [[ "$project" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] ||
+      die 'Use 1-63 lowercase letters, digits or hyphens, with no leading or trailing hyphen.'
     base=
     agent_key=
     root_key=

@@ -19,6 +19,7 @@
       RuntimeDirectoryMode = "0700";
     };
 
+    environment.SEED_HELPER = "${./seed.sh}";
     path = with pkgs; [ coreutils diffutils util-linux openssh ];
 
     script = builtins.readFile ./ssh-keys.sh;

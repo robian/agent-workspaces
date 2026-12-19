@@ -1,22 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-device=/dev/disk/by-label/AGENTSEED
-seed=/run/workspace-seed
+source "$SEED_HELPER"
 state=/var/lib/workspace-ssh
-
-for _ in {1..100}; do
-  if [ -b "$device" ]; then break; fi
-  sleep 0.1
-done
-
-if [ ! -b "$device" ]; then
-  echo "Attach the AGENTSEED ISO and reboot." >&2
-  exit 1
-fi
-
-mount -t iso9660 -o ro,nosuid,nodev,noexec "$device" "$seed"
-trap 'umount "$seed"' EXIT
 
 # Publish the pair atomically so a failed import can be retried.
 staging=$(mktemp -d "$state/staging.XXXXXX")
