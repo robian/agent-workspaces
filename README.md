@@ -34,9 +34,9 @@ the Tailscale service. It then copies `images/apple-container/mise.toml` to
 `/etc/mise/config.toml`, installs missing tools as `agent` and starts SSH.
 The Mac sends `scripts/apple-container/start-tools.sh` on each cold start,
 so changes to that script take effect without an image rebuild.
-The first start needs internet access. For a running workspace, `start` only
-checks the optional SOCKS tunnel and opens it if missing. Older images
-without mise keep their original tools.
+The first start needs internet access. If the workspace is already running,
+`start` exits with an error and leaves the workspace and SSH tunnel untouched.
+Older images without mise keep their original tools.
 
 To update Codex, GitHub CLI or Neovim, edit the version in `mise.toml` and
 use `workspace.sh stop demo` followed by `workspace.sh start demo`.
@@ -126,15 +126,17 @@ private key path. Choose a distinct loopback port per workspace. Configure
 the browser's proxy rules to send just that workspace's preview hostname
 to SOCKS5 on that port. The script leaves browser and macOS settings alone.
 
-Close any manual tunnel using that port, then run `./scripts/apple-container/workspace.sh start demo`.
+Close any manual tunnel using that port. If the workspace is running, stop
+it first with `./scripts/apple-container/workspace.sh stop demo`.
+Then run `./scripts/apple-container/workspace.sh start demo`.
 The script checks the effective SSH configuration for `demo-socks` with
 `ssh -G`. If it finds a `DynamicForward`, it starts a background tunnel
 after SSH is ready. You may be prompted to verify the host key or unlock
 your private key. No image rebuild or workspace recreation is needed.
 
 If the tunnel fails, the command reports an error and leaves the workspace
-running. Fix the issue and repeat `start`. A second `start` reuses a live
-tunnel. `stop` closes the tunnel through its dedicated OpenSSH control socket
+running. Fix the issue, then stop and start the workspace.
+`stop` closes the tunnel through its dedicated OpenSSH control socket
 (`~/.ssh/agent-workspaces-demo.ctl`) before shutting down the workspace.
 To change the port or disable the tunnel, stop the workspace, edit the
 `demo-socks` block, then start again.

@@ -13,7 +13,7 @@ Usage: workspace.sh COMMAND
   build                                     Build the local Debian ARM64 image.
   create PROJECT [--agent-key PATH] [--cpus N] [--memory NG]
   Create a stopped workspace (4 CPUs, 8G). Supply one OpenSSH public key for agent.
-  start PROJECT                             Boot, sync tools, start SSH and open the optional SOCKS tunnel.
+  start PROJECT                             Boot a stopped workspace with mise, SSH and an optional SOCKS tunnel.
   stop PROJECT                              Close the managed tunnel and allow 60 seconds for shutdown.
   list                                      Show all workspaces and compare their image digests.
 
@@ -108,7 +108,7 @@ start_tunnel() {
   local forwards
   # Let OpenSSH resolve Host patterns and Include files without connecting.
   forwards=$(ssh -G -T "$tunnel_host" | awk '$1 == "dynamicforward" {print $2}') ||
-    die "Cannot read SSH settings for $tunnel_host. The workspace is running."
+    die "Cannot read SSH settings for $tunnel_host. Fix the settings, then stop and start $project."
   [[ -n "$forwards" ]] || return 0
 
   if [[ -S "$tunnel_socket" ]] && ssh -S "$tunnel_socket" -O check "$tunnel_host" >/dev/null 2>&1; then
@@ -120,7 +120,7 @@ start_tunnel() {
   # OpenSSH recover a stale socket after an interrupted tunnel.
   ssh -a -fN -S "$tunnel_socket" -o ControlMaster=auto -o ControlPersist=no \
     -o ExitOnForwardFailure=yes "$tunnel_host" ||
-    die "SOCKS tunnel failed. The workspace is running. Fix the SSH error and retry $0 start $project."
+    die "SOCKS tunnel failed. The workspace is running. Fix the SSH error, then stop and start $project."
 }
 
 stop_tunnel() {
@@ -188,7 +188,7 @@ tunnel_socket=$HOME/.ssh/$name.ctl
 current=$(state)
 case "$action:$current" in
   start:stopped) start_workspace ;;
-  start:running) echo "$name is already running."; start_tunnel ;;
+  start:running) die "$name is already running. Run $0 stop $project before starting it again." ;;
   stop:running) stop_tunnel; container stop --time 60 "$name" ;;
   stop:stopped) stop_tunnel; echo "$name is already stopped." ;;
   *:) die "No managed workspace named $project. See $0 list." ;;
