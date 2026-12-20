@@ -109,7 +109,10 @@ start_tunnel() {
   # Let OpenSSH resolve Host patterns and Include files without connecting.
   forwards=$(ssh -G -T "$tunnel_host" | awk '$1 == "dynamicforward" {print $2}') ||
     die "Cannot read SSH settings for $tunnel_host. Fix the settings, then stop and start $project."
-  [[ -n "$forwards" ]] || return 0
+  if [[ -z "$forwards" ]]; then
+    echo "Skipping SOCKS tunnel (no DynamicForward configured for $tunnel_host)."
+    return 0
+  fi
 
   if [[ -S "$tunnel_socket" ]] && ssh -S "$tunnel_socket" -O check "$tunnel_host" >/dev/null 2>&1; then
     echo "SOCKS tunnel already running for $tunnel_host."
@@ -124,10 +127,23 @@ start_tunnel() {
 }
 
 stop_tunnel() {
+  local message
   # The alias may have been removed since start. Only target our own master.
-  [[ -S "$tunnel_socket" ]] || return 0
-  ssh -S "$tunnel_socket" -O exit "$tunnel_host" ||
-    echo "Warning: could not close the SOCKS tunnel for $tunnel_host." >&2
+  if [[ ! -S "$tunnel_socket" ]]; then
+    echo "No managed SOCKS tunnel to stop for $tunnel_host."
+    return 0
+  fi
+  echo "Stopping SOCKS tunnel for $tunnel_host..."
+  if ! message=$(ssh -S "$tunnel_socket" -O exit "$tunnel_host" 2>&1); then
+    echo "Warning: could not close the SOCKS tunnel for $tunnel_host. $message" >&2
+  fi
+}
+
+stop_workspace() {
+  echo "Stopping $name..."
+  stop_tunnel
+  container stop --time 60 "$name" >/dev/null
+  echo "Stopped."
 }
 
 start_workspace() {
@@ -142,12 +158,12 @@ start_workspace() {
     echo "Synchronising tools..."
     # Send the current startup script as an argument and the config over stdin.
     if ! container exec -i "$name" sh -ec "$setup" < "$config"; then
-      container stop --time 60 "$name"
+      stop_workspace
       die "Tool setup or SSH failed. Fix the error and retry start."
     fi
     start_tunnel
   else
-    echo "Legacy workspace. Skipping mise and SSH." >&2
+    echo "Legacy workspace. Skipping mise, SSH and the SOCKS tunnel." >&2
   fi
   echo "Ready."
 }
@@ -189,7 +205,7 @@ current=$(state)
 case "$action:$current" in
   start:stopped) start_workspace ;;
   start:running) die "$name is already running. Run $0 stop $project before starting it again." ;;
-  stop:running) stop_tunnel; container stop --time 60 "$name" ;;
+  stop:running) stop_workspace ;;
   stop:stopped) stop_tunnel; echo "$name is already stopped." ;;
   *:) die "No managed workspace named $project. See $0 list." ;;
   *) die "Cannot $action $project while its state is $current." ;;
