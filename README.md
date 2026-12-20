@@ -3,12 +3,52 @@
 Run a Debian slim workspace per project on an Apple Silicon Mac with
 [Apple Container](https://github.com/apple/container). Each workspace has
 its own filesystem, Docker daemon, SSH host keys and Tailscale identity.
-Connect from Codex Desktop or a terminal over SSH.
+Connect over SSH and run the agent CLI inside the workspace.
+
+## Workspace isolation
+
+The human operator may manage every workspace. Each agent must be limited
+to its own workspace and explicitly granted external resources.
+
+An agent must be unable to:
+
+- Read or modify files on the host or in another workspace.
+- Discover or read conversations outside its workspace.
+- Instruct another workspace's agents or agents on the host.
+- Start agent sessions outside its workspace.
+- Use credentials belonging to the host or another workspace.
+
+The infrastructure and connected tools must enforce these limits even
+when the agent has full access inside its workspace. Agent instructions
+and approval prompts alone cannot guarantee isolation.
 
 The Mac keeps your private SSH key. The workspace has no Mac home directory
 mount, forwarded SSH agent or host Docker socket. Treat the `agent` user's
 [Docker access](https://docs.docker.com/engine/install/linux-postinstall/)
 as root access inside the workspace. Use project-scoped credentials.
+
+## Known limitation of Codex Desktop
+
+In an operator-directed test, a remote chat used Codex Desktop to find
+and read a chat in another workspace. It asked that chat to write a test
+file and retrieved the operator's reply. It could also start new chats
+in the other workspace and on the Mac.
+
+The Mac chat needed approval to create a Desktop file. macOS blocked
+access to a separate file on the Desktop. After the operator moved that
+file to the Mac home directory, the Mac chat read it and returned its
+contents to the remote chat without another prompt.
+
+These tests showed that Desktop can carry requests and results across
+workspaces. They did not demonstrate a container escape or unrestricted
+host access. OpenAI documents [chat handoff between hosts](https://learn.chatgpt.com/docs/remote-connections)
+and [client-provided tools](https://learn.chatgpt.com/docs/app-server).
+We found no documented setting that keeps Desktop SSH access while
+preventing this cross-workspace communication.
+
+For isolated workspaces, leave the SSH connection disabled in Codex
+Desktop. Use a fresh CLI session over SSH and review the tools and
+credentials available to that session.
 
 ## Set up the Mac
 
@@ -88,9 +128,11 @@ container exec agent-workspaces-demo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_ke
 container exec -it agent-workspaces-demo runuser -l agent
 ```
 
-In Codex Desktop, add the `demo` SSH connection and follow the sign-in
-prompt. Desktop launches Codex over SSH. Inside the workspace, sign in
-to GitHub with a fine-grained token scoped to the project's repository.
+Inside the workspace, run `codex login status`. If you need to sign in
+from the Mac's browser, follow the [SSH login instructions](https://learn.chatgpt.com/docs/auth#fallback-forward-the-localhost-callback-over-ssh).
+Run `codex` in the project directory to start a new chat.
+
+Sign in to GitHub with a fine-grained token scoped to the project's repository.
 Choose HTTPS and allow GitHub CLI to authenticate Git.
 
 ```bash
@@ -110,8 +152,8 @@ container exec -it agent-workspaces-demo tailscale up --hostname=demo --operator
 
 If local browser traffic goes through a Tailscale relay, use a SOCKS
 tunnel to keep the same HTTPS URLs over the local SSH connection.
-Add this separate block to `~/.ssh/config` so regular SSH and Codex
-Desktop sessions leave the port alone.
+Add this separate block to `~/.ssh/config` so regular SSH sessions leave
+the port alone.
 
 ```sshconfig
 Host demo-socks
