@@ -149,7 +149,7 @@ stop_workspace() {
 start_workspace() {
   local dir config setup
   dir=$(dirname "$0")
-  config="$dir/../../images/apple-container/mise.toml"
+  config="$dir/../image/mise.toml"
   setup=$(cat "$dir/start-tools.sh")
   echo "Starting $name..."
   container start "$name" >/dev/null
@@ -177,7 +177,7 @@ command -v container >/dev/null || die 'Install Apple Container and run containe
 case "$action" in
   build)
     (( $# == 0 )) || die 'build takes no arguments.'
-    cd "$(dirname "$0")/../../images/apple-container"
+    cd "$(dirname "$0")/../image"
     exec container build --tag "$image" .
     ;;
   list)

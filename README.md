@@ -31,7 +31,7 @@ Then start the service and build the local image.
 
 ```bash
 container system start
-./scripts/apple-container/workspace.sh build
+./scripts/workspace.sh build
 ```
 
 Use an existing SSH key or create a dedicated one if the path is unused.
@@ -43,9 +43,9 @@ ssh-keygen -t ed25519 -f ~/.ssh/agent-workspaces
 ## Create and start a workspace
 
 ```bash
-./scripts/apple-container/workspace.sh create demo --agent-key ~/.ssh/agent-workspaces.pub
-./scripts/apple-container/workspace.sh start demo
-./scripts/apple-container/workspace.sh list
+./scripts/workspace.sh create demo --agent-key ~/.ssh/agent-workspaces.pub
+./scripts/workspace.sh start demo
+./scripts/workspace.sh list
 ```
 
 `create` leaves `agent-workspaces-demo` stopped. Project names accept 1–46
@@ -132,8 +132,8 @@ fix the SSH settings and repeat the stop/start cycle.
 ## Stop, resume and update
 
 ```bash
-./scripts/apple-container/workspace.sh stop demo
-./scripts/apple-container/workspace.sh start demo
+./scripts/workspace.sh stop demo
+./scripts/workspace.sh start demo
 ```
 
 `stop` closes the managed tunnel through `~/.ssh/agent-workspaces-demo.ctl`
@@ -144,10 +144,10 @@ and `/run`.
 
 | Change | File | Apply |
 | --- | --- | --- |
-| Codex, GitHub CLI, Neovim or Python versions | [mise.toml](images/apple-container/mise.toml) | Stop and start |
-| Tool installation and SSH startup | [start-tools.sh](scripts/apple-container/start-tools.sh) | Stop and start |
-| Mac workspace commands | [workspace.sh](scripts/apple-container/workspace.sh) | Run the updated script |
-| Debian, Docker, Tailscale, mise or SSH policy | [Dockerfile](images/apple-container/Dockerfile) and [ssh.conf](images/apple-container/ssh.conf) | Build and create a new workspace |
+| Codex, GitHub CLI, Neovim or Python versions | [mise.toml](image/mise.toml) | Stop and start |
+| Tool installation and SSH startup | [start-tools.sh](scripts/start-tools.sh) | Stop and start |
+| Mac workspace commands | [workspace.sh](scripts/workspace.sh) | Run the updated script |
+| Debian, Docker, Tailscale, mise or SSH policy | [Dockerfile](image/Dockerfile) and [ssh.conf](image/ssh.conf) | Build and create a new workspace |
 
 `build` updates the `local/agent-workspaces:debian` tag. Existing
 workspaces keep their original image. `list` shows the first 12 characters
