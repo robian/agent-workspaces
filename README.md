@@ -129,13 +129,21 @@ to SOCKS5 on that port. The script leaves browser and macOS settings alone.
 Close any manual tunnel using that port. If the workspace is running, stop
 it first with `./scripts/apple-container/workspace.sh stop demo`.
 Then run `./scripts/apple-container/workspace.sh start demo`.
-The script checks the effective SSH configuration for `demo-socks` with
-`ssh -G`. If it finds a `DynamicForward`, it starts a background tunnel
-after SSH is ready. You may be prompted to verify the host key or unlock
-your private key. No image rebuild or workspace recreation is needed.
+`start` reads the effective SSH settings for `demo-socks` with `ssh -G`.
+Without a `DynamicForward`, it skips the DNS check and tunnel.
 
-If the tunnel fails, the command reports an error and leaves the workspace
-running. Fix the issue, then stop and start the workspace.
+After a restart, macOS may still return the workspace's previous IP.
+Before opening the tunnel, `start` waits up to 30 seconds for macOS to
+resolve the configured `HostName` to the current IPv4 address shown by
+`list`. It prints the expected and observed addresses if they differ.
+SSH then connects through the alias with `ConnectTimeout=5`. You may be
+prompted to verify the host key or unlock your private key.
+
+With the tunnel enabled, `start` prints `Ready.` only once the tunnel is
+running. A DNS timeout or tunnel failure leaves the workspace running
+and returns an error. Check the hostname and SSH settings, then stop and
+start the workspace. No image rebuild or workspace recreation is needed.
+
 `stop` closes the tunnel through its dedicated OpenSSH control socket
 (`~/.ssh/agent-workspaces-demo.ctl`) before shutting down the workspace.
 To change the port or disable the tunnel, stop the workspace, edit the

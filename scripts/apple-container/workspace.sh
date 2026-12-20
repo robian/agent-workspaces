@@ -104,16 +104,49 @@ wait_ready() {
   fi
 }
 
+wait_for_dns() {
+  local host=$1 expected actual previous="" deadline remaining
+  expected=$(workspaces | jq -er --arg name "$name" '
+    .[] | select(.id == $name) | (.status.networks[0].ipv4Address // "")
+    | split("/")[0] | select(length > 0)
+  ') || die "Cannot determine the current IPv4 address of $name. Check $0 list, then stop and start $project."
+  [[ "$host" == "$expected" ]] && return 0
+  command -v dscacheutil >/dev/null || die "Cannot check macOS DNS without dscacheutil."
+
+  # Apple Container can have the new address while macOS still serves the old one.
+  deadline=$((SECONDS + 30))
+  while (( (remaining = deadline - SECONDS) > 0 )); do
+    # Bound even a stalled lookup. A blank line means no IPv4 answer yet.
+    read -r -t "$remaining" actual < <(
+      exec 2>/dev/null
+      dscacheutil -q host -a name "$host" |
+        awk '$1 == "ip_address:" {printf "%s ", $2} END {print ""}'
+    ) || break
+    [[ "$actual" == "$expected" ]] && return 0
+    actual=${actual:-unresolved}
+    if [[ "$actual" != "$previous" ]]; then
+      echo "Waiting for DNS for $host (expected $expected, got $actual)..."
+      previous=$actual
+    fi
+    sleep 0.25
+  done
+  die "DNS timeout after 30 seconds for $host (expected $expected, got ${previous:-no response}). The workspace is running. Check DNS, then stop and start $project."
+}
+
 start_tunnel() {
-  local forwards
+  local settings forwards host
   # Let OpenSSH resolve Host patterns and Include files without connecting.
-  forwards=$(ssh -G -T "$tunnel_host" | awk '$1 == "dynamicforward" {print $2}') ||
+  settings=$(ssh -G -T "$tunnel_host") ||
     die "Cannot read SSH settings for $tunnel_host. Fix the settings, then stop and start $project."
+  forwards=$(awk '$1 == "dynamicforward" {print $2}' <<< "$settings")
   if [[ -z "$forwards" ]]; then
     echo "Skipping SOCKS tunnel (no DynamicForward configured for $tunnel_host)."
     return 0
   fi
 
+  host=$(awk '$1 == "hostname" {print $2}' <<< "$settings")
+  [[ -n "$host" ]] || die "Cannot determine HostName for $tunnel_host."
+  wait_for_dns "$host"
   if [[ -S "$tunnel_socket" ]] && ssh -S "$tunnel_socket" -O check "$tunnel_host" >/dev/null 2>&1; then
     echo "SOCKS tunnel already running for $tunnel_host."
     return 0
@@ -122,7 +155,7 @@ start_tunnel() {
   # A dedicated master keeps ordinary SSH sessions independent. Auto lets
   # OpenSSH recover a stale socket after an interrupted tunnel.
   ssh -a -fN -S "$tunnel_socket" -o ControlMaster=auto -o ControlPersist=no \
-    -o ExitOnForwardFailure=yes "$tunnel_host" ||
+    -o ConnectTimeout=5 -o ExitOnForwardFailure=yes "$tunnel_host" ||
     die "SOCKS tunnel failed. The workspace is running. Fix the SSH error, then stop and start $project."
 }
 
