@@ -131,20 +131,18 @@ Close any manual tunnel using that port. If the workspace is running, stop
 it first with `./scripts/apple-container/workspace.sh stop demo`.
 Then run `./scripts/apple-container/workspace.sh start demo`.
 `start` reads the effective SSH settings for `demo-socks` with `ssh -G`.
-Without a `DynamicForward`, it skips the DNS check and tunnel.
+If `DynamicForward` is configured, it opens the tunnel with
+`ConnectTimeout=5`. Otherwise it skips the tunnel.
 
-After a restart, macOS can cache the old IP or a failed lookup. The example
-uses `dig` to ask Apple Container directly for the current IPv4 address.
-`nc` opens the connection and SSH verifies the host key against `HostName`.
-
-With an active `ProxyCommand`, `start` skips the macOS DNS wait. Otherwise,
-it waits up to 30 seconds for macOS to resolve `HostName` to the IPv4
-address shown by `list`. Both paths use `ConnectTimeout=5` for the tunnel.
+SSH handles hostname resolution. We recommend the `ProxyCommand` above
+because macOS can cache an old IP or a failed lookup across restarts.
+`dig` asks Apple Container directly for the current IPv4 address, `nc`
+opens the connection and SSH verifies the host key against `HostName`.
 You may be prompted to verify the host key or unlock your private key.
 
 With the tunnel enabled, `start` prints `Ready.` only once the tunnel is
-running. A DNS timeout or tunnel failure leaves the workspace running
-and returns an error. Check the hostname and SSH settings, then stop and
+running. If SSH fails, `start` returns an error and leaves the workspace
+running. Check the SSH settings with `ssh demo hostname`, then stop and
 start the workspace. No image rebuild or workspace recreation is needed.
 
 `stop` closes the tunnel through its dedicated OpenSSH control socket
