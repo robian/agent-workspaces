@@ -103,10 +103,10 @@ When the Mac can SSH directly into a workspace, the browser can use that
 connection to reach the workspace's Tailscale Serve URLs. This keeps the
 same HTTPS hostname and ports even when Tailscale would take a relay path.
 
-On the Mac, add a second alias to the workspace's existing `Host` line in
-`~/.ssh/config`. Put `DynamicForward` in a separate block for the new alias
-so regular SSH and Codex Desktop sessions leave the port alone. For example,
-with Apple Container DNS configured for `.internal`:
+On the Mac, put both aliases and the `ProxyCommand` in the same block in
+`~/.ssh/config`. Keep `DynamicForward` separate so regular SSH and Codex
+Desktop sessions leave the port alone. This example uses Apple Container
+DNS with the `.internal` domain.
 
 ```sshconfig
 Host demo demo-socks
@@ -115,16 +115,17 @@ Host demo demo-socks
     IdentityFile ~/.ssh/agent-workspaces
     IdentitiesOnly yes
     ForwardAgent no
+    ProxyCommand /usr/bin/nc -n "$(/usr/bin/dig +short @127.0.0.1 -p 2053 %h A)" %p
 
 Host demo-socks
     DynamicForward 127.0.0.1:10880
     ExitOnForwardFailure yes
 ```
 
-Replace `demo` with the project name and use your existing hostname and
-private key path. Choose a distinct loopback port per workspace. Configure
-the browser's proxy rules to send just that workspace's preview hostname
-to SOCKS5 on that port. The script leaves browser and macOS settings alone.
+Replace `demo` with the project name and adjust the hostname and key path.
+Choose a distinct loopback port per workspace. Configure the browser's
+proxy rules to send just that workspace's preview hostname to SOCKS5 on
+that port. The script leaves browser and macOS settings alone.
 
 Close any manual tunnel using that port. If the workspace is running, stop
 it first with `./scripts/apple-container/workspace.sh stop demo`.
@@ -132,12 +133,14 @@ Then run `./scripts/apple-container/workspace.sh start demo`.
 `start` reads the effective SSH settings for `demo-socks` with `ssh -G`.
 Without a `DynamicForward`, it skips the DNS check and tunnel.
 
-After a restart, macOS may still return the workspace's previous IP.
-Before opening the tunnel, `start` waits up to 30 seconds for macOS to
-resolve the configured `HostName` to the current IPv4 address shown by
-`list`. It prints the expected and observed addresses if they differ.
-SSH then connects through the alias with `ConnectTimeout=5`. You may be
-prompted to verify the host key or unlock your private key.
+After a restart, macOS can cache the old IP or a failed lookup. The example
+uses `dig` to ask Apple Container directly for the current IPv4 address.
+`nc` opens the connection and SSH verifies the host key against `HostName`.
+
+With an active `ProxyCommand`, `start` skips the macOS DNS wait. Otherwise,
+it waits up to 30 seconds for macOS to resolve `HostName` to the IPv4
+address shown by `list`. Both paths use `ConnectTimeout=5` for the tunnel.
+You may be prompted to verify the host key or unlock your private key.
 
 With the tunnel enabled, `start` prints `Ready.` only once the tunnel is
 running. A DNS timeout or tunnel failure leaves the workspace running

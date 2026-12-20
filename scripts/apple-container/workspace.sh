@@ -134,7 +134,7 @@ wait_for_dns() {
 }
 
 start_tunnel() {
-  local settings forwards host
+  local settings forwards host proxy_command
   # Let OpenSSH resolve Host patterns and Include files without connecting.
   settings=$(ssh -G -T "$tunnel_host") ||
     die "Cannot read SSH settings for $tunnel_host. Fix the settings, then stop and start $project."
@@ -144,9 +144,13 @@ start_tunnel() {
     return 0
   fi
 
-  host=$(awk '$1 == "hostname" {print $2}' <<< "$settings")
-  [[ -n "$host" ]] || die "Cannot determine HostName for $tunnel_host."
-  wait_for_dns "$host"
+  # ProxyCommand handles the connection and may bypass the macOS resolver.
+  proxy_command=$(awk '$1 == "proxycommand" {print tolower($2)}' <<< "$settings")
+  if [[ -z "$proxy_command" || "$proxy_command" == none ]]; then
+    host=$(awk '$1 == "hostname" {print $2}' <<< "$settings")
+    [[ -n "$host" ]] || die "Cannot determine HostName for $tunnel_host."
+    wait_for_dns "$host"
+  fi
   if [[ -S "$tunnel_socket" ]] && ssh -S "$tunnel_socket" -O check "$tunnel_host" >/dev/null 2>&1; then
     echo "SOCKS tunnel already running for $tunnel_host."
     return 0
