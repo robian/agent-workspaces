@@ -34,8 +34,9 @@ the Tailscale service. It then copies `images/apple-container/mise.toml` to
 `/etc/mise/config.toml`, installs missing tools as `agent` and starts SSH.
 The Mac sends `scripts/apple-container/start-tools.sh` on each cold start,
 so changes to that script take effect without an image rebuild.
-The first start needs internet access. Starting an already running workspace
-does nothing. Older images without mise keep their original tools.
+The first start needs internet access. For a running workspace, `start` only
+checks the optional SOCKS tunnel and opens it if missing. Older images
+without mise keep their original tools.
 
 To update Codex, GitHub CLI or Neovim, edit the version in `mise.toml` and
 use `workspace.sh stop demo` followed by `workspace.sh start demo`.
@@ -95,6 +96,48 @@ The Mac may reach local previews through a DERP relay on shared networking.
 No Mac home directory, SSH agent or host Docker socket is shared. The
 workspace uses elevated Linux capabilities for systemd and nested Docker.
 Treat access to the Docker group as root access inside the workspace.
+
+### Optional SOCKS tunnel for browser previews
+
+When the Mac can SSH directly into a workspace, the browser can use that
+connection to reach the workspace's Tailscale Serve URLs. This keeps the
+same HTTPS hostname and ports even when Tailscale would take a relay path.
+
+On the Mac, add a second alias to the workspace's existing `Host` line in
+`~/.ssh/config`. Put `DynamicForward` in a separate block for the new alias
+so regular SSH and Codex Desktop sessions leave the port alone. For example,
+with Apple Container DNS configured for `.internal`:
+
+```sshconfig
+Host demo demo-socks
+    HostName agent-workspaces-demo.internal
+    User agent
+    IdentityFile ~/.ssh/agent-workspaces
+    IdentitiesOnly yes
+    ForwardAgent no
+
+Host demo-socks
+    DynamicForward 127.0.0.1:10880
+    ExitOnForwardFailure yes
+```
+
+Replace `demo` with the project name and use your existing hostname and
+private key path. Choose a distinct loopback port per workspace. Configure
+the browser's proxy rules to send just that workspace's preview hostname
+to SOCKS5 on that port. The script leaves browser and macOS settings alone.
+
+Close any manual tunnel using that port, then run `./scripts/apple-container/workspace.sh start demo`.
+The script checks the effective SSH configuration for `demo-socks` with
+`ssh -G`. If it finds a `DynamicForward`, it starts a background tunnel
+after SSH is ready. You may be prompted to verify the host key or unlock
+your private key. No image rebuild or workspace recreation is needed.
+
+If the tunnel fails, the command reports an error and leaves the workspace
+running. Fix the issue and repeat `start`. A second `start` reuses a live
+tunnel. `stop` closes the tunnel through its dedicated OpenSSH control socket
+(`~/.ssh/agent-workspaces-demo.ctl`) before shutting down the workspace.
+To change the port or disable the tunnel, stop the workspace, edit the
+`demo-socks` block, then start again.
 
 ### Stop and resume
 

@@ -13,11 +13,12 @@ Usage: workspace.sh COMMAND
   build                                     Build the local Debian ARM64 image.
   create PROJECT [--agent-key PATH] [--cpus N] [--memory NG]
   Create a stopped workspace (4 CPUs, 8G). Supply one OpenSSH public key for agent.
-  start PROJECT                             Boot a stopped workspace, sync mise tools and start SSH.
-  stop PROJECT                              Request shutdown with a 60-second grace period.
+  start PROJECT                             Boot, sync tools, start SSH and open the optional SOCKS tunnel.
+  stop PROJECT                              Close the managed tunnel and allow 60 seconds for shutdown.
   list                                      Show all workspaces and compare their image digests.
 
 Use a lowercase project name with letters, digits and internal hyphens.
+To opt in to SOCKS, set DynamicForward for PROJECT-socks in ~/.ssh/config.
 Authentication is manual. A running Tailscale daemon may still need login.
 HELP
 }
@@ -103,6 +104,32 @@ wait_ready() {
   fi
 }
 
+start_tunnel() {
+  local forwards
+  # Let OpenSSH resolve Host patterns and Include files without connecting.
+  forwards=$(ssh -G -T "$tunnel_host" | awk '$1 == "dynamicforward" {print $2}') ||
+    die "Cannot read SSH settings for $tunnel_host. The workspace is running."
+  [[ -n "$forwards" ]] || return 0
+
+  if [[ -S "$tunnel_socket" ]] && ssh -S "$tunnel_socket" -O check "$tunnel_host" >/dev/null 2>&1; then
+    echo "SOCKS tunnel already running for $tunnel_host."
+    return 0
+  fi
+  echo "Starting SOCKS tunnel for $tunnel_host on $forwards..."
+  # A dedicated master keeps ordinary SSH sessions independent. Auto lets
+  # OpenSSH recover a stale socket after an interrupted tunnel.
+  ssh -a -fN -S "$tunnel_socket" -o ControlMaster=auto -o ControlPersist=no \
+    -o ExitOnForwardFailure=yes "$tunnel_host" ||
+    die "SOCKS tunnel failed. The workspace is running. Fix the SSH error and retry $0 start $project."
+}
+
+stop_tunnel() {
+  # The alias may have been removed since start. Only target our own master.
+  [[ -S "$tunnel_socket" ]] || return 0
+  ssh -S "$tunnel_socket" -O exit "$tunnel_host" ||
+    echo "Warning: could not close the SOCKS tunnel for $tunnel_host." >&2
+}
+
 start_workspace() {
   local dir config setup
   dir=$(dirname "$0")
@@ -118,6 +145,7 @@ start_workspace() {
       container stop --time 60 "$name"
       die "Tool setup or SSH failed. Fix the error and retry start."
     fi
+    start_tunnel
   else
     echo "Legacy workspace. Skipping mise and SSH." >&2
   fi
@@ -155,12 +183,14 @@ if [[ "$action" == create ]]; then
 fi
 (( $# == 0 )) || die "$action takes only a project name."
 command -v jq >/dev/null || die 'Install jq to inspect workspace state.'
+tunnel_host=$project-socks
+tunnel_socket=$HOME/.ssh/$name.ctl
 current=$(state)
 case "$action:$current" in
   start:stopped) start_workspace ;;
-  start:running) echo "$name is already running." ;;
-  stop:running) container stop --time 60 "$name" ;;
-  stop:stopped) echo "$name is already stopped." ;;
+  start:running) echo "$name is already running."; start_tunnel ;;
+  stop:running) stop_tunnel; container stop --time 60 "$name" ;;
+  stop:stopped) stop_tunnel; echo "$name is already stopped." ;;
   *:) die "No managed workspace named $project. See $0 list." ;;
   *) die "Cannot $action $project while its state is $current." ;;
 esac
