@@ -219,17 +219,11 @@ tailscale serve --bg --https=3000 http://127.0.0.1:3000
 
 ## Optional local peer relay
 
-When the Mac reaches a local workspace through a distant DERP server,
-one [Tailscale peer relay](https://tailscale.com/docs/features/peer-relay)
-can serve all workspaces on the Mac. Apple Container forwards UDP
-`127.0.0.1:40000` on the Mac to `workspace-relay`. The workspace reaches
-the relay over the default container network. Both sides keep the same
-HTTPS URLs. No per-workspace relay settings or browser proxy are needed.
-
-If upgrading from the old SOCKS setup, close any remaining tunnels, remove
-the workspace proxy rules from your browser or macOS PAC settings and
-remove the `demo-socks` alias and its `DynamicForward` block. Keep the
-regular SSH alias and `ProxyCommand`.
+A shared [Tailscale peer relay](https://tailscale.com/docs/features/peer-relay)
+can keep preview traffic local when Tailscale would otherwise route it
+through a distant DERP server. Apple Container forwards UDP traffic from
+`127.0.0.1:40000` on the Mac to `workspace-relay`. Workspaces reach the
+relay over the default container network. The HTTPS URLs stay the same.
 
 ### One-time setup
 
@@ -259,8 +253,7 @@ still depends on the tailnet's network access rules. The default Apple
 Container network also allows connections between containers independent
 of Tailscale. The relay provides no additional network isolation.
 
-If you already have the persistent `workspace-relay` container configured
-as above, skip to `./scripts/relay.sh status`. Otherwise run these commands on the Mac.
+Create and configure the relay once on the Mac.
 
 ```bash
 ./scripts/relay.sh create

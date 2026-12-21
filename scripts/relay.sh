@@ -24,7 +24,6 @@ HELP
 
 die() { echo "Error: $*" >&2; exit 1; }
 
-# Also recognize a relay created manually with the same image and entrypoint.
 # Refuse to operate on an unrelated container that happens to share our name.
 relay_state() {
   container list --all --format json | jq -r --arg name "$name" '

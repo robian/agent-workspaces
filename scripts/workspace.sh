@@ -115,13 +115,9 @@ start_workspace() {
   echo "Starting $name..."
   container start "$name" >/dev/null
   wait_ready
-  if container exec "$name" test -x /usr/local/bin/mise; then
-    if ! container exec "$name" sh -ec "$setup"; then
-      stop_workspace
-      die "Workspace configuration or SSH failed. Fix the error and retry start."
-    fi
-  else
-    echo "Legacy workspace. Skipping mise and SSH." >&2
+  if ! container exec "$name" sh -ec "$setup"; then
+    stop_workspace
+    die "Workspace configuration or SSH failed. Fix the error and retry start."
   fi
   echo "Ready."
 }
