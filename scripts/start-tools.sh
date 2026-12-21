@@ -43,6 +43,7 @@ mise install --quiet'
 
 # A new login must find the installed tools through the managed .bashrc.
 runuser -l agent -c 'set -e
+claude --version >/dev/null
 codex --version >/dev/null
 gh --version >/dev/null
 nvim --headless +quit'

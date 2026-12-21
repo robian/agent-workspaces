@@ -132,9 +132,34 @@ container exec ws-demo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 container exec -it ws-demo runuser -l agent
 ```
 
-Inside the workspace, run `codex login status`. If you need to sign in
-from the Mac's browser, follow the [SSH login instructions](https://learn.chatgpt.com/docs/auth#fallback-forward-the-localhost-callback-over-ssh).
-Run `codex` in the project directory to start a new chat.
+### Codex
+
+For [browser sign-in over SSH](https://learn.chatgpt.com/docs/auth#fallback-forward-the-localhost-callback-over-ssh),
+run this on the Mac and open the printed URL in the Mac browser. The
+temporary SSH connection forwards the browser callback to the workspace
+and closes when login finishes.
+
+```bash
+ssh -t -S none -o ExitOnForwardFailure=yes -L 1455:localhost:1455 demo.vm 'codex login'
+```
+
+Inside the workspace, verify with `codex login status` and run `codex`
+in the project directory.
+
+### Claude Code
+
+Run [Claude Code sign-in](https://code.claude.com/docs/en/authentication)
+inside the workspace. Open the login URL in the Mac browser and paste the
+authorization code back into the workspace terminal if prompted.
+
+```bash
+claude auth login
+claude auth status --text
+```
+
+Run `claude` in the project directory.
+
+### GitHub
 
 Sign in to GitHub with a fine-grained token scoped to the project's repository.
 Choose HTTPS and allow GitHub CLI to authenticate Git.
@@ -357,7 +382,7 @@ and `/run`.
 
 | Change | File | Apply |
 | --- | --- | --- |
-| Codex, GitHub CLI, Neovim and Python versions | [mise config](config/chezmoi/dot_config/mise/config.toml) | `chezmoi update && mise install` from home or stop and start |
+| Claude Code, Codex, GitHub CLI, Neovim and Python versions | [mise config](config/chezmoi/dot_config/mise/config.toml) | `chezmoi update && mise install` from home or stop and start |
 | Rex and its terminfo | [APT preferences](image/rex.pref) | [Upgrade Rex](#rex-over-ssh) in the running workspace |
 | Bash and other managed dotfiles | [chezmoi](config/chezmoi) | `chezmoi update` or stop and start |
 | Chezmoi version and SSH startup | [start-tools.sh](scripts/start-tools.sh) | Pull on the Mac, then stop and start |
