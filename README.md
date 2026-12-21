@@ -98,17 +98,17 @@ installs it for `agent` on first start. Later starts preserve changes to
 
 `start` waits up to 60 seconds for systemd, Docker access and the Tailscale
 service. It then pulls workspace configuration from GitHub with chezmoi,
-installs missing tools with mise, starts SSH and opens the optional SOCKS
-tunnel. Each start needs access to GitHub. The first start prints the
-workspace's ED25519 host key fingerprint.
+installs missing tools with mise and starts SSH. Each start needs access
+to GitHub. The first start prints the workspace's ED25519 host key
+fingerprint. Workspaces start and stop independently of the optional
+[local peer relay](#optional-local-peer-relay).
 
 ## Connect and sign in
 
-Add this block to `~/.ssh/config` on the Mac. The second alias is reserved
-for the optional browser tunnel.
+Add this block to `~/.ssh/config` on the Mac.
 
 ```sshconfig
-Host demo demo-socks
+Host demo
     HostName agent-workspaces-demo.internal
     User agent
     IdentityFile ~/.ssh/agent-workspaces
@@ -209,26 +209,97 @@ a unique tailnet hostname. The operator setting lets `agent` manage Serve.
 container exec -it agent-workspaces-demo tailscale up --hostname=demo --operator=agent
 ```
 
-If local browser traffic goes through a Tailscale relay, use a SOCKS
-tunnel to keep the same HTTPS URLs over the local SSH connection.
-Add this separate block to `~/.ssh/config` so regular SSH sessions leave
-the port alone.
+For a service listening on port 3000 inside the workspace, run this as
+`agent` and open the HTTPS URL printed by [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
+on the Mac and inside the workspace.
 
-```sshconfig
-Host demo-socks
-    DynamicForward 127.0.0.1:10880
-    ExitOnForwardFailure yes
+```bash
+tailscale serve --bg --https=3000 http://127.0.0.1:3000
 ```
 
-Choose a distinct loopback port per workspace. Configure your browser's
-proxy rules to send only that workspace's preview hostname through SOCKS5
-on that port. The script leaves browser and macOS settings alone.
+## Optional local peer relay
 
-Close any manual tunnel on the port, then restart the workspace.
-`start` checks `ssh -G` for a `DynamicForward` on `demo-socks`. If configured,
-it opens the tunnel with `ConnectTimeout=5` before reporting success.
-A tunnel failure leaves the workspace running. Test `ssh demo hostname`,
-fix the SSH settings and repeat the stop/start cycle.
+When the Mac reaches a local workspace through a distant DERP server,
+one [Tailscale peer relay](https://tailscale.com/docs/features/peer-relay)
+can serve all workspaces on the Mac. Apple Container forwards UDP
+`127.0.0.1:40000` on the Mac to `workspace-relay`. The workspace reaches
+the relay over the default container network. Both sides keep the same
+HTTPS URLs. No per-workspace relay settings or browser proxy are needed.
+
+If upgrading from the old SOCKS setup, close any remaining tunnels, remove
+the workspace proxy rules from your browser or macOS PAC settings and
+remove the `demo-socks` alias and its `DynamicForward` block. Keep the
+regular SSH alias and `ProxyCommand`.
+
+### One-time setup
+
+Use the Tailscale app on the Mac. Find its tailnet IPv4 address with
+`/Applications/Tailscale.app/Contents/MacOS/Tailscale ip -4`.
+In [Access Controls](https://login.tailscale.com/admin/acls), merge the tag
+owner and grant below into the existing policy. Replace `100.101.102.103`
+with the Mac's Tailscale IPv4 address. Preserve existing rules.
+
+```json
+{
+  "tagOwners": {
+    "tag:workspace-relay": ["autogroup:admin"]
+  },
+  "grants": [
+    {
+      "src": ["100.101.102.103"],
+      "dst": ["tag:workspace-relay"],
+      "app": {"tailscale.com/cap/relay": []}
+    }
+  ]
+}
+```
+
+Only the Mac needs this relay capability. Access to workspace services
+still depends on the tailnet's network access rules. The default Apple
+Container network also allows connections between containers independent
+of Tailscale. The relay provides no additional network isolation.
+
+If you already have the persistent `workspace-relay` container configured
+as above, skip to `./scripts/relay.sh status`. Otherwise run these commands on the Mac.
+
+```bash
+./scripts/relay.sh create
+./scripts/relay.sh start
+./scripts/relay.sh setup
+```
+
+`create` leaves the relay stopped with 1 CPU and 512 MiB of memory. If
+macOS asks, allow Local Network access for `container-runtime-linux` so
+the published port can reach the container. `setup` signs in through a
+browser link and configures the relay port and loopback endpoint. Assign
+`tag:workspace-relay` to **workspace-relay** in [Machines](https://login.tailscale.com/admin/machines).
+Leave the Mac and workspaces untagged for this setup.
+
+### Verify and manage the relay
+
+```bash
+./scripts/relay.sh status
+/Applications/Tailscale.app/Contents/MacOS/Tailscale debug peer-relay-servers
+/Applications/Tailscale.app/Contents/MacOS/Tailscale ping --c 10 --until-direct=false demo
+./scripts/relay.sh status
+```
+
+Use the workspace's Tailscale hostname for the ping. A local relay path
+shows `peer-relay(127.0.0.1:40000:...)` and packets in both directions in
+`status`. A direct path is fine too. The first ping can use DERP. After a
+relay restart, allow a minute and retry if traffic still uses DERP.
+Stopping the relay may briefly interrupt traffic before fallback.
+
+```bash
+./scripts/relay.sh stop
+./scripts/relay.sh start
+```
+
+`start` waits for the local Tailscale API. Authentication, the tag and
+relay preferences survive stop/start. The relay uses its own container
+filesystem under `/var/lib/tailscale` without a host mount or named volume.
+To retire it, run `./scripts/relay.sh stop` then `./scripts/relay.sh destroy`.
+This deletes the local identity. Remove the old entry in Tailscale Machines.
 
 ## Stop, resume and update
 
@@ -237,8 +308,7 @@ fix the SSH settings and repeat the stop/start cycle.
 ./scripts/workspace.sh start demo
 ```
 
-`stop` closes the managed tunnel through `~/.ssh/agent-workspaces-demo.ctl`
-and allows 60 seconds for shutdown. `start` rejects an already running
+`stop` allows 60 seconds for shutdown. `start` rejects an already running
 workspace. Stop/start preserves the home directory, credentials and Docker
 data. Restart Compose projects as needed. Keep durable files outside `/tmp`
 and `/run`.
