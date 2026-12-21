@@ -141,6 +141,25 @@ gh api user --jq .login
 docker compose version
 ```
 
+## Terminal colours over SSH
+
+The image includes system-wide terminfo entries for `xterm-rex` and
+`xterm-ghostty`. The `agent` user's Bash prompt uses Debian's
+`force_color_prompt=yes` setting to check colour support with `tput`.
+Keep the terminal's native `TERM` value. The image includes only the
+Rex terminal definition and runs no Rex services.
+
+If you use [Rex](https://www.superlogical.com/rex/docs/reference/cli),
+run `rex terminfo setup` on the Mac and follow its SSH config instructions.
+If a new local shell still shows `xterm-256color`, save your work before
+restarting the local Rex Server. To let Rex forward `xterm-rex`, add
+`demo` and `agent-workspaces-demo.internal` on separate lines in
+`~/.config/rex/terminfo-hosts` on the Mac, then rerun `rex terminfo setup`.
+Reusing those names for a rebuilt workspace preserves the exception.
+
+In an interactive `ssh demo` session, check `echo "$TERM"` and `tput colors`.
+Expect `xterm-rex` or `xterm-ghostty` and `256`.
+
 ## Optional HTTPS previews
 
 To use Tailscale Serve, enroll the workspace once from the Mac. Choose
