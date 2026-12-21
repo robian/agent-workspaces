@@ -179,11 +179,17 @@ repository into `~/.local/share/chezmoi`. Later starts update that checkout.
 the files. Publish changes to GitHub `main` before starting workspaces.
 Local edits on the Mac have no effect on the pulled configuration.
 
-Chezmoi manages `~/.bashrc` and `~/.config/mise/config.toml`. Mise then
-installs the tool versions from that configuration. Startup also
+Chezmoi manages `~/.bashrc`, `~/.codex/config.toml` and `~/.config/mise/config.toml`.
+Mise installs the tool versions from its configuration. Startup also
 generates `~/.config/chezmoi/chezmoi.toml`
 from the [shared template](config/chezmoi/.chezmoi.toml.tmpl) so file
 permissions stay consistent between startup and SSH sessions.
+
+The [Codex defaults](config/chezmoi/private_dot_codex/private_config.toml)
+select `gpt-6.3-astra` with high reasoning effort. **Codex runs with full
+access and no command approval prompts** in every workspace. The workspace
+provides the isolation boundary. Chezmoi leaves Codex credentials and
+session history unmanaged.
 
 Keep secrets and lifecycle scripts out of the shared dotfiles. Use
 `~/.bash_aliases` for local aliases. Back up any custom versions of
@@ -379,7 +385,7 @@ and `/run`.
 | --- | --- | --- |
 | Claude Code, Codex, GitHub CLI, Neovim and Python versions | [mise config](config/chezmoi/dot_config/mise/config.toml) | `chezmoi update && mise install` from home or stop and start |
 | Rex and its terminfo | [APT preferences](image/rex.pref) | [Upgrade Rex](#rex-over-ssh) in the running workspace |
-| Bash and other managed dotfiles | [chezmoi](config/chezmoi) | `chezmoi update` or stop and start |
+| Bash, Codex settings and other dotfiles | [chezmoi](config/chezmoi) | `chezmoi update` or stop and start |
 | Chezmoi version and SSH startup | [start-tools.sh](scripts/start-tools.sh) | Pull on the Mac, then stop and start |
 | Mac workspace commands | [workspace.sh](scripts/workspace.sh) | Run the updated script |
 | Debian, Docker, Tailscale, mise or SSH policy | [Dockerfile](image/Dockerfile) and [ssh.conf](image/ssh.conf) | Build and create a new workspace |
