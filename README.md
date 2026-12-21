@@ -63,6 +63,11 @@ container system start
 ./scripts/workspace.sh build
 ```
 
+If BuildKit is already running, `build` leaves it running. Otherwise,
+the script stops BuildKit after the build succeeds or fails and keeps
+the cache on disk. Avoid overlapping builds because Apple Container
+shares one builder across projects.
+
 Use an existing SSH key or create a dedicated one if the path is unused.
 
 ```bash

@@ -10,7 +10,7 @@ usage() {
   cat <<'HELP'
 Usage: workspace.sh COMMAND
 
-  build                                     Build the local Debian ARM64 image.
+  build                                     Build the Debian ARM64 image and stop BuildKit only if this build started it.
   create PROJECT [--agent-key PATH] [--cpus N] [--memory NG]
   Create ws-PROJECT (stopped, 4 CPUs, 8G) with DNS alias PROJECT.vm.internal.
   Supply one OpenSSH public key for agent to connect with ssh PROJECT.vm.
@@ -24,6 +24,17 @@ HELP
 }
 
 die() { echo "Error: $*" >&2; exit 1; }
+
+stop_buildkit() {
+  local builder
+  # A build can fail before Apple Container starts the builder.
+  if ! builder=$(container builder status --quiet); then
+    echo "Warning: could not check BuildKit after the build." >&2
+  elif [[ "$builder" == buildkit ]]; then
+    echo "Stopping BuildKit..." >&2
+    container builder stop || echo "Warning: could not stop BuildKit." >&2
+  fi
+}
 
 workspaces() {
   container list --all --label "$label" --format json
@@ -135,7 +146,14 @@ case "$action" in
   build)
     (( $# == 0 )) || die 'build takes no arguments.'
     cd "$(dirname "$0")/../image"
-    exec container build --tag "$image" .
+    # BuildKit is shared. Only arrange cleanup if it was stopped or absent.
+    if ! builder=$(container builder status --quiet); then
+      echo "Warning: could not check BuildKit. Skipping builder cleanup." >&2
+    elif [[ -z "$builder" ]]; then
+      trap stop_buildkit EXIT
+    fi
+    container build --tag "$image" .
+    exit 0
     ;;
   list)
     (( $# == 0 )) || die 'list takes no arguments.'
