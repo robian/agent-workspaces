@@ -17,7 +17,7 @@ RUN mkdir /ts && tar xzf /mise.tar.gz mise/bin/mise \
 
 FROM ${BASE}
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    systemd-sysv dbus libkmod2 ca-certificates openssh-client openssh-server procps \
+    systemd-sysv dbus libkmod2 ca-certificates openssh-client openssh-server procps bubblewrap \
     iproute2 iptables kmod git curl jq ripgrep unzip rsync strace ncurses-term less xz-utils \
     && rm -f /etc/ssh/ssh_host_* \
     && rm -rf /var/lib/apt/lists/*
