@@ -15,12 +15,6 @@ RUN mkdir /ts && tar xzf /mise.tar.gz mise/bin/mise \
     && install -Dm644 /ts/systemd/tailscaled.service /export/etc/systemd/system/tailscaled.service \
     && install -Dm644 /ts/systemd/tailscaled.defaults /export/etc/default/tailscaled
 
-# Extract only the terminal definition. Leave Rex Server and its SSH guard out.
-ARG REX=1.0.1
-ADD --checksum=sha256:17e27134ab9568cac696ab0661597b4d7789d606fb035dc684b6e2d9e86f280a \
-    https://pkgs.superlogical.com/rex/apt/pool/main/r/rex/rex_${REX}_arm64.deb /rex.deb
-RUN dpkg-deb --fsys-tarfile /rex.deb | tar -x -C /export ./usr/share/terminfo/x/xterm-rex
-
 FROM ${BASE}
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     systemd-sysv dbus libkmod2 ca-certificates openssh-client openssh-server procps \
@@ -38,11 +32,9 @@ RUN chmod 644 /etc/apt/keyrings/docker.asc \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=tools /export/ /
 COPY ssh.conf /etc/ssh/sshd_config.d/workspace.conf
-# Start SSH after tool installation. Bash reads .bashrc for SSH commands.
+# Start SSH only after workspace setup.
 RUN ln -s ../g/ghostty /usr/share/terminfo/x/xterm-ghostty \
     && useradd --create-home --shell /bin/bash --groups docker agent \
-    && sed -i -e '1i export PATH="$HOME/.local/share/mise/shims:$PATH"' \
-        -e 's/^#force_color_prompt=yes$/force_color_prompt=yes/' /home/agent/.bashrc \
     && systemctl disable ssh.service ssh.socket \
     && systemctl enable docker tailscaled \
     && systemctl set-default multi-user.target \

@@ -97,9 +97,10 @@ installs it for `agent` on first start. Later starts preserve changes to
 `authorized_keys`. Omit `--agent-key` for console access only.
 
 `start` waits up to 60 seconds for systemd, Docker access and the Tailscale
-service. It then installs missing tools with mise, starts SSH and opens
-the optional SOCKS tunnel. The first start needs internet access and
-prints the workspace's ED25519 host key fingerprint.
+service. It then installs missing tools with mise, applies the workspace
+dotfiles with chezmoi, starts SSH and opens the optional SOCKS tunnel.
+The first start needs internet access and prints the workspace's ED25519
+host key fingerprint.
 
 ## Connect and sign in
 
@@ -141,13 +142,28 @@ gh api user --jq .login
 docker compose version
 ```
 
-## Terminal colours over SSH
+## Workspace configuration
 
-The image includes system-wide terminfo entries for `xterm-rex` and
-`xterm-ghostty`. The `agent` user's Bash prompt uses Debian's
-`force_color_prompt=yes` setting to check colour support with `tput`.
-Keep the terminal's native `TERM` value. The image includes only the
-Rex terminal definition and runs no Rex services.
+Each start copies [mise.toml](config/mise.toml) and the
+[chezmoi source directory](config/chezmoi) from this checkout into the
+workspace. The Mac home directory stays unmounted. Keep these files
+free of credentials, external downloads and lifecycle scripts.
+
+Edit managed files in this repository and stop/start to apply changes.
+On first use, chezmoi takes ownership of `~/.bashrc` and
+`~/.terminfo/x/xterm-rex` for `agent`. Back up any custom versions before
+updating an existing workspace. Later conflicts stop startup without
+prompting or overwriting the conflicting file. For workspace-local Bash
+aliases, use `~/.bash_aliases`.
+
+### Terminal colours over SSH
+
+The [Bash configuration](config/chezmoi/dot_bashrc) puts mise shims on
+the SSH command path and enables Debian's `tput` colour check. Keep the
+terminal's native `TERM` value. Debian supplies Ghostty terminfo. The
+[compiled Rex entry](config/chezmoi/dot_terminfo/x/xterm-rex) comes from
+`usr/share/terminfo/x/xterm-rex` in the [Rex 1.0.1 ARM64 package](https://pkgs.superlogical.com/rex/apt/pool/main/r/rex/rex_1.0.1_arm64.deb).
+The workspace needs no Rex installation.
 
 If you use [Rex](https://www.superlogical.com/rex/docs/reference/cli),
 run `rex terminfo setup` on the Mac and follow its SSH config instructions.
@@ -205,7 +221,8 @@ and `/run`.
 
 | Change | File | Apply |
 | --- | --- | --- |
-| Codex, GitHub CLI, Neovim or Python versions | [mise.toml](image/mise.toml) | Stop and start |
+| Tool versions, including chezmoi | [mise.toml](config/mise.toml) | Stop and start |
+| Bash, Rex terminfo and other managed dotfiles | [chezmoi](config/chezmoi) | Stop and start |
 | Tool installation and SSH startup | [start-tools.sh](scripts/start-tools.sh) | Stop and start |
 | Mac workspace commands | [workspace.sh](scripts/workspace.sh) | Run the updated script |
 | Debian, Docker, Tailscale, mise or SSH policy | [Dockerfile](image/Dockerfile) and [ssh.conf](image/ssh.conf) | Build and create a new workspace |
@@ -219,6 +236,15 @@ Test a rebuilt image with a second project name before retiring the old
 workspace. **Deleting a workspace also deletes its local credentials,
 unpublished work and Docker data.** Save what you need and sign in again
 in the replacement.
+
+If a dotfile conflict stops the workspace, run `container start agent-workspaces-demo`
+on the Mac and use the console below to save your edits and restore the
+conflicting file to its previous managed contents. Then use the normal
+stop/start commands to retry.
+
+```bash
+container exec -it agent-workspaces-demo runuser -l agent
+```
 
 For startup diagnostics, run these commands on the Mac.
 

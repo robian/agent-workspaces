@@ -13,7 +13,7 @@ Usage: workspace.sh COMMAND
   build                                     Build the local Debian ARM64 image.
   create PROJECT [--agent-key PATH] [--cpus N] [--memory NG]
   Create a stopped workspace (4 CPUs, 8G). Supply one OpenSSH public key for agent.
-  start PROJECT                             Boot a stopped workspace with mise, SSH and an optional SOCKS tunnel.
+  start PROJECT                             Boot a stopped workspace, sync tools and dotfiles, then start SSH and an optional SOCKS tunnel.
   stop PROJECT                              Close the managed tunnel and allow 60 seconds for shutdown.
   list                                      Show all workspaces and compare their image digests.
 
@@ -149,17 +149,17 @@ stop_workspace() {
 start_workspace() {
   local dir config setup
   dir=$(dirname "$0")
-  config="$dir/../image/mise.toml"
+  config="$dir/../config"
   setup=$(cat "$dir/start-tools.sh")
   echo "Starting $name..."
   container start "$name" >/dev/null
   wait_ready
   if container exec "$name" test -x /usr/local/bin/mise; then
-    echo "Synchronising tools..."
-    # Send the current startup script as an argument and the config over stdin.
-    if ! container exec -i "$name" sh -ec "$setup" < "$config"; then
+    # Stream a fresh snapshot without mounting the host checkout or macOS metadata.
+    if ! COPYFILE_DISABLE=1 tar -C "$config" -cf - mise.toml chezmoi |
+        container exec -i "$name" sh -ec "$setup"; then
       stop_workspace
-      die "Tool setup or SSH failed. Fix the error and retry start."
+      die "Workspace configuration or SSH failed. Fix the error and retry start."
     fi
     start_tunnel
   else

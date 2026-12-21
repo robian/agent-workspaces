@@ -1,0 +1,6 @@
+# SSH commands also need mise shims in non-interactive shells.
+export PATH="$HOME/.local/share/mise/shims:$PATH"
+
+# Let Debian test colour support with tput, regardless of the terminal name.
+force_color_prompt=yes
+. /etc/skel/.bashrc

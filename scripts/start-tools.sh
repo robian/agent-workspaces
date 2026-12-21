@@ -1,12 +1,26 @@
 #!/bin/sh
 set -eu
-mkdir -p /etc/mise
-cat > /etc/mise/config.toml.new
-mv /etc/mise/config.toml.new /etc/mise/config.toml
+# /run is a fresh tmpfs on every start.
+mkdir /run/agent-workspaces
+tar --no-same-owner -xf - -C /run/agent-workspaces
+chmod -R a+rX /run/agent-workspaces/chezmoi
+install -Dm644 /run/agent-workspaces/mise.toml /etc/mise/config.toml
 
 # Install as agent from home, outside project-specific mise configurations.
+echo "Synchronising tools..."
+runuser -l agent -c 'mise install --quiet'
+
+echo "Applying workspace dotfiles..."
+runuser -l agent -c '
+  source_dir=/run/agent-workspaces/chezmoi
+  mise exec -- chezmoi --source "$source_dir" apply --no-tty --error-on-conflict --exclude=scripts || {
+    echo "Could not apply dotfiles. Check for local edits to these files:" >&2
+    mise exec -- chezmoi --source "$source_dir" status >&2
+    exit 1
+  }'
+
+# A new login must find the installed tools through the managed .bashrc.
 runuser -l agent -c 'set -e
-mise install --quiet
 codex --version >/dev/null
 gh --version >/dev/null
 nvim --headless +quit'
