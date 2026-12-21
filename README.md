@@ -97,10 +97,10 @@ installs it for `agent` on first start. Later starts preserve changes to
 `authorized_keys`. Omit `--agent-key` for console access only.
 
 `start` waits up to 60 seconds for systemd, Docker access and the Tailscale
-service. It then installs missing tools with mise, applies the workspace
-dotfiles with chezmoi, starts SSH and opens the optional SOCKS tunnel.
-The first start needs internet access and prints the workspace's ED25519
-host key fingerprint.
+service. It then pulls workspace configuration from GitHub with chezmoi,
+installs missing tools with mise, starts SSH and opens the optional SOCKS
+tunnel. Each start needs access to GitHub. The first start prints the
+workspace's ED25519 host key fingerprint.
 
 ## Connect and sign in
 
@@ -144,17 +144,41 @@ docker compose version
 
 ## Workspace configuration
 
-Each start copies [mise.toml](config/mise.toml) and the
-[chezmoi source directory](config/chezmoi) from this checkout into the
-workspace. The Mac home directory stays unmounted. Keep these files
-free of credentials, external downloads and lifecycle scripts.
+Each workspace pulls `main` directly from the public
+[robian/agent-workspaces repository](https://github.com/robian/agent-workspaces).
+No GitHub credentials are required. Keep workspace tokens scoped to their
+project. Anyone who can change the shared configuration can run code in
+every workspace that applies it.
 
-Edit managed files in this repository and stop/start to apply changes.
-On first use, chezmoi takes ownership of `~/.bashrc` and
-`~/.terminfo/x/xterm-rex` for `agent`. Back up any custom versions before
-updating an existing workspace. Later conflicts stop startup without
-prompting or overwriting the conflicting file. For workspace-local Bash
-aliases, use `~/.bash_aliases`.
+On first start, mise installs the version of chezmoi pinned in
+[start-tools.sh](scripts/start-tools.sh). As `agent`, chezmoi clones the
+repository into `~/.local/share/chezmoi`. Later starts update that checkout.
+[.chezmoiroot](.chezmoiroot) limits the managed files to
+[config/chezmoi](config/chezmoi). Startup checks this path before applying
+the files. Publish changes to GitHub `main` before starting workspaces.
+Local edits on the Mac have no effect on the pulled configuration.
+
+Chezmoi manages `~/.bashrc`, `~/.terminfo/x/xterm-rex` and
+`~/.config/mise/config.toml`. Mise then installs the tool versions from
+that configuration. Startup also generates `~/.config/chezmoi/chezmoi.toml`
+from the [shared template](config/chezmoi/.chezmoi.toml.tmpl) so file
+permissions stay consistent between startup and SSH sessions.
+
+Keep secrets and lifecycle scripts out of the shared dotfiles. Use
+`~/.bash_aliases` for local aliases. Back up any custom versions of
+managed files before first use. Later conflicts stop startup without
+overwriting the conflicting file.
+
+To update a running workspace, run these commands as `agent` in the workspace.
+
+```bash
+cd ~
+chezmoi update && mise install
+```
+
+Open a new shell for Bash changes. Restart running tools to use new
+versions. To preview changes first, use `chezmoi update --apply=false`
+and `chezmoi diff`, then `chezmoi apply && mise install`.
 
 ### Terminal colours over SSH
 
@@ -221,9 +245,9 @@ and `/run`.
 
 | Change | File | Apply |
 | --- | --- | --- |
-| Tool versions, including chezmoi | [mise.toml](config/mise.toml) | Stop and start |
-| Bash, Rex terminfo and other managed dotfiles | [chezmoi](config/chezmoi) | Stop and start |
-| Tool installation and SSH startup | [start-tools.sh](scripts/start-tools.sh) | Stop and start |
+| Codex, GitHub CLI, Neovim and Python versions | [mise config](config/chezmoi/dot_config/mise/config.toml) | `chezmoi update && mise install` from home or stop and start |
+| Bash, Rex terminfo and other managed dotfiles | [chezmoi](config/chezmoi) | `chezmoi update` or stop and start |
+| Chezmoi version and SSH startup | [start-tools.sh](scripts/start-tools.sh) | Pull on the Mac, then stop and start |
 | Mac workspace commands | [workspace.sh](scripts/workspace.sh) | Run the updated script |
 | Debian, Docker, Tailscale, mise or SSH policy | [Dockerfile](image/Dockerfile) and [ssh.conf](image/ssh.conf) | Build and create a new workspace |
 

@@ -1,23 +1,45 @@
 #!/bin/sh
 set -eu
-# /run is a fresh tmpfs on every start.
-mkdir /run/agent-workspaces
-tar --no-same-owner -xf - -C /run/agent-workspaces
-chmod -R a+rX /run/agent-workspaces/chezmoi
-install -Dm644 /run/agent-workspaces/mise.toml /etc/mise/config.toml
 
-# Install as agent from home, outside project-specific mise configurations.
-echo "Synchronising tools..."
-runuser -l agent -c 'mise install --quiet'
+# Bootstrap chezmoi before it can supply the agent's mise configuration.
+mkdir -p /etc/mise
+cat > /etc/mise/config.toml <<'TOML'
+[tools]
+chezmoi = "2.75.0"
+TOML
 
-echo "Applying workspace dotfiles..."
-runuser -l agent -c '
-  source_dir=/run/agent-workspaces/chezmoi
-  mise exec -- chezmoi --source "$source_dir" apply --no-tty --error-on-conflict --exclude=scripts || {
-    echo "Could not apply dotfiles. Check for local edits to these files:" >&2
-    mise exec -- chezmoi --source "$source_dir" status >&2
+echo "Synchronising workspace configuration from GitHub..."
+runuser -l agent -c 'set -e
+export GIT_TERMINAL_PROMPT=0
+repo=https://github.com/robian/agent-workspaces.git
+checkout="$HOME/.local/share/chezmoi"
+mise install --quiet chezmoi
+chezmoi=$(mise which chezmoi)
+
+if [ ! -d "$checkout/.git" ]; then
+  "$chezmoi" init --no-tty --branch main "$repo"
+else
+  if [ "$(git -C "$checkout" config --get remote.origin.url)" != "$repo" ] ||
+     [ "$(git -C "$checkout" branch --show-current)" != main ]; then
+    echo "Expected $checkout to track $repo on main." >&2
     exit 1
-  }'
+  fi
+  "$chezmoi" update --no-tty --apply=false
+fi
+
+# Without .chezmoiroot, chezmoi would apply the entire repository to $HOME.
+if [ "$(cat "$checkout/.chezmoiroot")" != config/chezmoi ]; then
+  echo "Expected .chezmoiroot to select config/chezmoi. Check GitHub main." >&2
+  exit 1
+fi
+"$chezmoi" apply --init --no-tty --error-on-conflict --exclude=scripts || {
+  echo "Could not apply dotfiles. Check for local edits to these files:" >&2
+  "$chezmoi" status >&2
+  exit 1
+}
+
+echo "Synchronising tools..."
+mise install --quiet'
 
 # A new login must find the installed tools through the managed .bashrc.
 runuser -l agent -c 'set -e

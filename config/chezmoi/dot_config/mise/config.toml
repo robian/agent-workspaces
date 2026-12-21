@@ -1,5 +1,4 @@
 [tools]
-chezmoi = "2.75.0"
 codex = "0.179.0"
 gh = "2.107.0"
 neovim = "0.13.0"
