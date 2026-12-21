@@ -3,7 +3,7 @@
 set -euo pipefail
 
 image=local/agent-workspaces:debian
-prefix=agent-workspaces-
+prefix=ws-
 label=agent-workspaces.managed=true
 
 usage() {
@@ -12,12 +12,13 @@ Usage: workspace.sh COMMAND
 
   build                                     Build the local Debian ARM64 image.
   create PROJECT [--agent-key PATH] [--cpus N] [--memory NG]
-  Create a stopped workspace (4 CPUs, 8G). Supply one OpenSSH public key for agent.
+  Create ws-PROJECT (stopped, 4 CPUs, 8G) with DNS alias PROJECT.vm.internal.
+  Supply one OpenSSH public key for agent to connect with ssh PROJECT.vm.
   start PROJECT                             Boot a stopped workspace, sync from GitHub, then start SSH.
   stop PROJECT                              Allow 60 seconds for shutdown.
   list                                      Show all workspaces and compare their image digests.
 
-Use a lowercase project name with letters, digits and internal hyphens.
+Use 1–60 lowercase letters, digits or internal hyphens for PROJECT.
 Authentication is manual. A running Tailscale daemon may still need login.
 HELP
 }
@@ -37,6 +38,7 @@ list_workspaces() {
   workspaces | jq -r --arg prefix "$prefix" --arg tagged "$tagged" '
     ["PROJECT", "STATE", "DIGEST", "CURRENT", "IP"],
     (sort_by(.configuration.id)[] |
+      select(.configuration.id | startswith($prefix)) |
       .configuration.image.descriptor.digest as $digest |
       [
         (.configuration.id | ltrimstr($prefix)),
@@ -81,6 +83,7 @@ create_workspace() {
   # Docker needs writable kernel paths inside the guest. Keep the Mac home
   # directory, SSH agent and host sockets out of this VM.
   container create --name "$name" --label "$label" "$@" \
+    --network "default,alias=$project.vm.internal" \
     --cpus "$cpus" --memory "$memory" \
     --cap-add ALL --masked-path NONE --read-only-path NONE --tmpfs /run \
     "$image"
@@ -145,7 +148,7 @@ esac
 project=${1:-}
 name=$prefix$project
 [[ "$project" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ && ${#name} -le 63 ]] ||
-  die 'Use 1–46 lowercase letters, digits or internal hyphens for PROJECT.'
+  die 'Use 1–60 lowercase letters, digits or internal hyphens for PROJECT.'
 shift
 if [[ "$action" == create ]]; then
   create_workspace "$@"

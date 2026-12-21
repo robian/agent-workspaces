@@ -56,18 +56,7 @@ This setup targets macOS 26 with Apple Container 1.8.0 and `jq`. Run the
 workspace commands from the repository root. Replace `demo` with your
 project name throughout.
 
-For the SSH setup below, configure the [Apple Container DNS domain](https://github.com/apple/container/blob/1.8.0/docs/networking.md)
-in `~/.config/container/config.toml` before creating the workspace.
-If you already use another domain, substitute it for `internal` below.
-
-```toml
-[dns]
-domain = "internal"
-```
-
-If you changed the domain while Apple Container was running, run
-`container system stop` when it's safe to interrupt other containers.
-Then start the service and build the local image.
+Start Apple Container and build the local image.
 
 ```bash
 container system start
@@ -88,7 +77,8 @@ ssh-keygen -t ed25519 -f ~/.ssh/agent-workspaces
 ./scripts/workspace.sh list
 ```
 
-`create` leaves `agent-workspaces-demo` stopped. Project names accept 1–46
+`create` leaves `ws-demo` stopped and assigns it the [DNS alias](https://github.com/apple/container/blob/1.8.0/docs/networking.md#give-a-container-additional-dns-names)
+`demo.vm.internal` on the default network. Project names accept 1–60
 lowercase letters, digits and internal hyphens. The defaults are 4 CPUs and
 8 GiB of memory. Override them at creation with `--cpus 2 --memory 4G`.
 
@@ -105,11 +95,12 @@ fingerprint. Workspaces start and stop independently of the optional
 
 ## Connect and sign in
 
-Add this block to `~/.ssh/config` on the Mac.
+Add this block once to `~/.ssh/config` on the Mac, before any `Host *`
+defaults. It covers every workspace.
 
 ```sshconfig
-Host demo
-    HostName agent-workspaces-demo.internal
+Host *.vm
+    HostName %h.internal
     User agent
     IdentityFile ~/.ssh/agent-workspaces
     IdentitiesOnly yes
@@ -117,16 +108,17 @@ Host demo
     ProxyCommand /usr/bin/nc -n "$(/usr/bin/dig +short @127.0.0.1 -p 2053 %h A)" %p
 ```
 
-macOS can cache an old address or a failed lookup across restarts.
-`ProxyCommand` asks Apple Container directly for the current IPv4 address.
-SSH still verifies the host key against the stable hostname.
+For example, `ssh nle.vm` connects to `ws-nle` using `nle.vm.internal`.
+The `ProxyCommand` queries Apple Container directly for the current IPv4
+address, bypassing stale macOS DNS entries. No system DNS changes are
+needed. SSH verifies the host key against the full alias.
 
-Run `ssh demo` and compare the fingerprint with the one printed by `start`.
+Run `ssh demo.vm` and compare the fingerprint with the one printed by `start`.
 To check it again or open a console without SSH, run these on the Mac.
 
 ```bash
-container exec agent-workspaces-demo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-container exec -it agent-workspaces-demo runuser -l agent
+container exec ws-demo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+container exec -it ws-demo runuser -l agent
 ```
 
 Inside the workspace, run `codex login status`. If you need to sign in
@@ -193,11 +185,11 @@ If you use [Rex](https://www.superlogical.com/rex/docs/reference/cli),
 run `rex terminfo setup` on the Mac and follow its SSH config instructions.
 If a new local shell still shows `xterm-256color`, save your work before
 restarting the local Rex Server. To let Rex forward `xterm-rex`, add
-`demo` and `agent-workspaces-demo.internal` on separate lines in
+`demo.vm` and `demo.vm.internal` on separate lines in
 `~/.config/rex/terminfo-hosts` on the Mac, then rerun `rex terminfo setup`.
 Reusing those names for a rebuilt workspace preserves the exception.
 
-In an interactive `ssh demo` session, check `echo "$TERM"` and `tput colors`.
+In an interactive `ssh demo.vm` session, check `echo "$TERM"` and `tput colors`.
 Expect `xterm-rex` or `xterm-ghostty` and `256`.
 
 ## Optional HTTPS previews
@@ -206,7 +198,7 @@ To use Tailscale Serve, enroll the workspace once from the Mac. Choose
 a unique tailnet hostname. The operator setting lets `agent` manage Serve.
 
 ```bash
-container exec -it agent-workspaces-demo tailscale up --hostname=demo --operator=agent
+container exec -it ws-demo tailscale up --hostname=demo --operator=agent
 ```
 
 For a service listening on port 3000 inside the workspace, run this as
@@ -324,18 +316,18 @@ workspace. **Deleting a workspace also deletes its local credentials,
 unpublished work and Docker data.** Save what you need and sign in again
 in the replacement.
 
-If a dotfile conflict stops the workspace, run `container start agent-workspaces-demo`
+If a dotfile conflict stops the workspace, run `container start ws-demo`
 on the Mac and use the console below to save your edits and restore the
 conflicting file to its previous managed contents. Then use the normal
 stop/start commands to retry.
 
 ```bash
-container exec -it agent-workspaces-demo runuser -l agent
+container exec -it ws-demo runuser -l agent
 ```
 
 For startup diagnostics, run these commands on the Mac.
 
 ```bash
-container exec agent-workspaces-demo systemctl --failed
-container exec agent-workspaces-demo journalctl -b --no-pager
+container exec ws-demo systemctl --failed
+container exec ws-demo journalctl -b --no-pager
 ```
