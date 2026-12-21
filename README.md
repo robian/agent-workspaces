@@ -3,7 +3,8 @@
 Run a Debian slim workspace per project on an Apple Silicon Mac with
 [Apple Container](https://github.com/apple/container). Each workspace has
 its own filesystem, Docker daemon, SSH host keys and Tailscale identity.
-Connect over SSH and run the agent CLI inside the workspace.
+Connect over SSH and run the agent CLI inside the workspace. For terminal
+sessions that survive a Mac client disconnect, use [Rex over SSH](#rex-over-ssh).
 
 ## Workspace isolation
 
@@ -101,9 +102,14 @@ fingerprint. Workspaces start and stop independently of the optional
 ## Connect and sign in
 
 Add this block once to `~/.ssh/config` on the Mac, before any `Host *`
-defaults. It covers every workspace.
+defaults. It covers every workspace. The optional `Match` block lets Rex
+use its native terminal type in workspaces and falls back to
+`xterm-256color` elsewhere. It only applies to shells using `xterm-rex`.
 
 ```sshconfig
+Match originalhost !*.vm,!*.vm.internal,* exec "/bin/sh -c '[ x$TERM = xxterm-rex ]'"
+    SetEnv TERM=xterm-256color
+
 Host *.vm
     HostName %h.internal
     User agent
@@ -155,9 +161,9 @@ repository into `~/.local/share/chezmoi`. Later starts update that checkout.
 the files. Publish changes to GitHub `main` before starting workspaces.
 Local edits on the Mac have no effect on the pulled configuration.
 
-Chezmoi manages `~/.bashrc`, `~/.terminfo/x/xterm-rex` and
-`~/.config/mise/config.toml`. Mise then installs the tool versions from
-that configuration. Startup also generates `~/.config/chezmoi/chezmoi.toml`
+Chezmoi manages `~/.bashrc` and `~/.config/mise/config.toml`. Mise then
+installs the tool versions from that configuration. Startup also
+generates `~/.config/chezmoi/chezmoi.toml`
 from the [shared template](config/chezmoi/.chezmoi.toml.tmpl) so file
 permissions stay consistent between startup and SSH sessions.
 
@@ -181,21 +187,67 @@ and `chezmoi diff`, then `chezmoi apply && mise install`.
 
 The [Bash configuration](config/chezmoi/dot_bashrc) puts mise shims on
 the SSH command path and enables Debian's `tput` colour check. Keep the
-terminal's native `TERM` value. Debian supplies Ghostty terminfo. The
-[compiled Rex entry](config/chezmoi/dot_terminfo/x/xterm-rex) comes from
-`usr/share/terminfo/x/xterm-rex` in the [Rex 1.0.1 ARM64 package](https://pkgs.superlogical.com/rex/apt/pool/main/r/rex/rex_1.0.1_arm64.deb).
-The workspace needs no Rex installation.
+terminal's native `TERM` value. Debian supplies Ghostty terminfo and the
+Rex package supplies `xterm-rex` system-wide.
 
-If you use [Rex](https://www.superlogical.com/rex/docs/reference/cli),
-run `rex terminfo setup` on the Mac and follow its SSH config instructions.
-If a new local shell still shows `xterm-256color`, save your work before
-restarting the local Rex Server. To let Rex forward `xterm-rex`, add
-`demo.vm` and `demo.vm.internal` on separate lines in
-`~/.config/rex/terminfo-hosts` on the Mac, then rerun `rex terminfo setup`.
-Reusing those names for a rebuilt workspace preserves the exception.
+For plain SSH from Rex, put the `Match` block above in the Mac's SSH config
+instead of including Rex's generated SSH config. Run `rex terminfo setup`
+once on the Mac. No per-workspace registration is needed. Check
+`rex terminfo status` and open a fresh terminal. In an interactive
+`ssh demo.vm` session, check `echo "$TERM"` and `tput colors`. Expect
+`xterm-rex` or `xterm-ghostty` and `256`.
 
-In an interactive `ssh demo.vm` session, check `echo "$TERM"` and `tput colors`.
-Expect `xterm-rex` or `xterm-ghostty` and `256`.
+## Rex over SSH
+
+The image installs [Rex](https://www.superlogical.com/rex/docs/linux/installation)
+from Superlogical's stable APT repository. The [APT preferences](image/rex.pref)
+exclude Debian's unrelated `rex` package. The shared and login server units
+stay disabled. When you connect, Rex can [start a personal server](https://www.superlogical.com/rex/docs/linux/remote-access)
+as `agent` over SSH. It listens on local Unix sockets. No additional network
+listener or workspace startup step is needed.
+
+Before connecting, set **Settings → General → Client Info → Remote Control**
+to **Off** and **Terminal → Permissions → Clipboard read access** to **Deny**
+in Rex on the Mac. Keep each workspace's Rex home local. Avoid
+`rex forward ssh-agent`, which can forward credentials independently of
+OpenSSH's `ForwardAgent no`.
+
+After verifying the SSH host key, run these on the Mac.
+
+```bash
+ssh demo.vm 'rex server start && rex server status'
+rex -S ssh://demo.vm ls
+```
+
+In Rex, choose **Settings → Remote Hosts → Add Remote Host** and enter
+`ssh://demo.vm`. Use **New Session on Host** (⌥⌘N) to open a shell there.
+Quit and reopen the Mac app, then select the existing session to resume it.
+The shell keeps running while the workspace stays up. Stopping the workspace
+ends running processes.
+
+Run these checks inside the remote session.
+
+```bash
+rex home
+rex hosts list
+rex ls
+rex forward ls --all
+```
+
+Expect a local home, no registered hosts, only this workspace's sessions
+and no forwards. Rex sets `SSH_AUTH_SOCK` even without an active forward.
+In our single-workspace test, the server could see the Mac's client name
+and ID, but the Mac rejected a request to toggle the command palette with
+Remote Control off. Clipboard access and isolation between two connected
+workspaces still need separate tests.
+
+To update Rex in a running workspace, run these on the Mac. Restart the
+personal server after finishing active sessions to use the new binary.
+
+```bash
+container exec ws-demo apt-get update
+container exec -it ws-demo apt-get install --only-upgrade rex
+```
 
 ## Optional HTTPS previews
 
@@ -306,7 +358,8 @@ and `/run`.
 | Change | File | Apply |
 | --- | --- | --- |
 | Codex, GitHub CLI, Neovim and Python versions | [mise config](config/chezmoi/dot_config/mise/config.toml) | `chezmoi update && mise install` from home or stop and start |
-| Bash, Rex terminfo and other managed dotfiles | [chezmoi](config/chezmoi) | `chezmoi update` or stop and start |
+| Rex and its terminfo | [APT preferences](image/rex.pref) | [Upgrade Rex](#rex-over-ssh) in the running workspace |
+| Bash and other managed dotfiles | [chezmoi](config/chezmoi) | `chezmoi update` or stop and start |
 | Chezmoi version and SSH startup | [start-tools.sh](scripts/start-tools.sh) | Pull on the Mac, then stop and start |
 | Mac workspace commands | [workspace.sh](scripts/workspace.sh) | Run the updated script |
 | Debian, Docker, Tailscale, mise or SSH policy | [Dockerfile](image/Dockerfile) and [ssh.conf](image/ssh.conf) | Build and create a new workspace |

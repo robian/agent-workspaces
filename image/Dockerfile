@@ -23,11 +23,16 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && rm -rf /var/lib/apt/lists/*
 ADD --checksum=sha256:1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570 \
     https://download.docker.com/linux/debian/gpg /etc/apt/keyrings/docker.asc
+ADD --checksum=sha256:07a92e758ac2fc189efa17c24bf3df70d75e4216f6c262283a5c812377deb83e \
+    https://pkgs.superlogical.com/rex/keys/rex-archive-keyring.gpg /usr/share/keyrings/rex-archive-keyring.gpg
+# Debian's unrelated rex package has a higher version number.
+COPY rex.pref /etc/apt/preferences.d/rex.pref
 ARG DOCKER=5:29.10.2-1~debian.13~trixie
-RUN chmod 644 /etc/apt/keyrings/docker.asc \
+RUN chmod 644 /etc/apt/keyrings/docker.asc /usr/share/keyrings/rex-archive-keyring.gpg \
     && echo 'deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable' >/etc/apt/sources.list.d/docker.list \
+    && echo 'deb [signed-by=/usr/share/keyrings/rex-archive-keyring.gpg] https://pkgs.superlogical.com/rex/apt stable main' >/etc/apt/sources.list.d/rex.list \
     && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    docker-ce=${DOCKER} docker-ce-cli=${DOCKER} containerd.io=2.4.3-1~debian.13~trixie \
+    rex docker-ce=${DOCKER} docker-ce-cli=${DOCKER} containerd.io=2.4.3-1~debian.13~trixie \
     docker-compose-plugin=5.8.1-1~debian.13~trixie docker-buildx-plugin=0.39.1-1~debian.13~trixie \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=tools /export/ /
@@ -35,10 +40,11 @@ COPY ssh.conf /etc/ssh/sshd_config.d/workspace.conf
 # Start SSH only after workspace setup.
 RUN ln -s ../g/ghostty /usr/share/terminfo/x/xterm-ghostty \
     && useradd --create-home --shell /bin/bash --groups docker agent \
-    && systemctl disable ssh.service ssh.socket \
+    && systemctl disable ssh.service ssh.socket rex.service rex.socket rex-login-server.service rex-login-server.socket \
     && systemctl enable docker tailscaled \
     && systemctl set-default multi-user.target \
-    && docker compose version && docker buildx version && mise --version && tailscale version
+    && docker compose version && docker buildx version && mise --version && tailscale version \
+    && rex version && infocmp xterm-rex >/dev/null
 
 ENV container=container
 # Each new workspace generates its own machine ID. Apple provides networking.
