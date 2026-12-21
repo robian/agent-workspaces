@@ -87,6 +87,7 @@ case "$action:$current" in
   status:*) relay_status ;;
   create:)
     container create --name "$name" --cpus 1 --memory 512M \
+      --network default,mtu=1500 \
       --publish "$endpoint:$port/udp" --entrypoint /usr/local/bin/tailscaled \
       "$image" --tun=userspace-networking --statedir=/var/lib/tailscale >/dev/null
     echo "Created $name (stopped). Start it with: $0 start"

@@ -298,6 +298,8 @@ can keep preview traffic local when Tailscale would otherwise route it
 through a distant DERP server. Apple Container forwards UDP traffic from
 `127.0.0.1:40000` on the Mac to `workspace-relay`. Workspaces reach the
 relay over the default container network. The HTTPS URLs stay the same.
+Both workspaces and the relay use MTU 1500 on `eth0` so Tailscale can
+wrap 1280-byte packets without fragmentation on this network.
 
 ### One-time setup
 

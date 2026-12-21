@@ -94,7 +94,7 @@ create_workspace() {
   # Docker needs writable kernel paths inside the guest. Keep the Mac home
   # directory, SSH agent and host sockets out of this VM.
   container create --name "$name" --label "$label" "$@" \
-    --network "default,alias=$project.vm.internal" \
+    --network "default,mtu=1500,alias=$project.vm.internal" \
     --cpus "$cpus" --memory "$memory" \
     --cap-add ALL --masked-path NONE --read-only-path NONE --tmpfs /run \
     "$image"
