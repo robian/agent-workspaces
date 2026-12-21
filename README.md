@@ -132,43 +132,36 @@ container exec ws-demo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 container exec -it ws-demo runuser -l agent
 ```
 
-### Codex
+### Sign in from the Mac
 
-For [browser sign-in over SSH](https://learn.chatgpt.com/docs/auth#fallback-forward-the-localhost-callback-over-ssh),
-run this on the Mac and open the printed URL in the Mac browser. The
-temporary SSH connection forwards the browser callback to the workspace
-and closes when login finishes.
+Run each command from the repository root on the Mac. The login prompts
+run over SSH as `agent` and each CLI saves its credentials in the workspace.
 
 ```bash
-ssh -t -S none -o ExitOnForwardFailure=yes -L 1455:localhost:1455 demo.vm 'codex login'
+./scripts/auth.sh codex demo
+./scripts/auth.sh claude demo
+./scripts/auth.sh gh demo
 ```
 
-Inside the workspace, verify with `codex login status` and run `codex`
-in the project directory.
+- **Codex** — Open the printed URL on the Mac. SSH forwards the
+  [browser callback](https://learn.chatgpt.com/docs/auth#fallback-forward-the-localhost-callback-over-ssh)
+  on localhost port 1455 until login finishes.
+- **Claude Code** — Open the printed URL on the Mac and paste the
+  [authorization code](https://code.claude.com/docs/en/authentication)
+  into the terminal if prompted.
+- **GitHub** — Choose the token option and paste a fine-grained token
+  scoped to the project's repository. Allow GitHub CLI to authenticate Git.
 
-### Claude Code
-
-Run [Claude Code sign-in](https://code.claude.com/docs/en/authentication)
-inside the workspace. Open the login URL in the Mac browser and paste the
-authorization code back into the workspace terminal if prompted.
+Check the logins and Docker Compose inside the workspace.
 
 ```bash
-claude auth login
+codex login status
 claude auth status --text
-```
-
-Run `claude` in the project directory.
-
-### GitHub
-
-Sign in to GitHub with a fine-grained token scoped to the project's repository.
-Choose HTTPS and allow GitHub CLI to authenticate Git.
-
-```bash
-gh auth login --hostname github.com --git-protocol https
 gh api user --jq .login
 docker compose version
 ```
+
+Run `codex` or `claude` in the project directory.
 
 ## Workspace configuration
 
